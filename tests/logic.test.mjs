@@ -36,3 +36,7 @@ test('timeline: earliest due first, one entry per person, on hold last', () => {
   eq(L.timelineRows([b(1, 'A', 'Hair', '2026-12-20'), b(2, 'B', 'Hair', '2026-12-01', false), b(3, 'C', 'Hair', '2026-12-25'), b(3, 'C', 'Anti-Aging', '2026-12-05'), b(4, 'D', 'Hair', null)]).map(p => p.name + p.rows.map(r => r.product[0]).join('')), ['CAH', 'AH', 'DH', 'BH']);
 });
 test('tiktok links', () => { eq(L.tiktokUrl('@a.b_c'), 'https://www.tiktok.com/@a.b_c'); eq(L.tiktokUrl('tiktok.com/@abc?x=1'), 'https://www.tiktok.com/@abc'); eq(L.tiktokUrl('https://www.tiktok.com/@abc'), 'https://www.tiktok.com/@abc'); eq(L.tiktokUrl('not a name'), ''); eq(L.tiktokUrl(null), ''); });
+test('kit wording', () => {
+  const k = (kits, treatments_done, treatments_est) => L.kitText({ kits, treatments_done, treatments_est, treatments_total: kits * 3 });
+  eq([k(0, 0, 0), k(1, 0, 0), k(1, 2, 2), k(1, 2, 3), k(2, 1, 2), k(1, 3, 3), k(1, 4, 4)], ['No kit on record', '1 kit, 3 treatments, none seen yet', '1 kit, 2 of 3 treatments seen, 1 left', '1 kit, 2 of 3 treatments seen, about 0 left', '2 kits, 1 of 6 treatments seen, about 4 left', '1 kit, 3 of 3 treatments seen, 0 left', '1 kit, 4 of 3 treatments seen, 0 left']);
+});

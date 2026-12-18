@@ -17,7 +17,7 @@ const I = {
 };
 const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
 const NAV = [['today', 'Today'], ['timeline', 'Timeline'], ['affiliates', 'Affiliates'], ['ideas', 'Ideas'], ['videos', 'Videos'], ['settings', 'Settings']];
-const COLOR = { Overdue: 'red', 'Due soon': 'amber', 'Please confirm': 'amber', 'On track': 'green', Filmed: 'green', 'Future idea': 'blue', 'Needs idea': 'violet', 'Idea not sent': 'violet', Current: 'violet', 'Waiting for video': 'blue' };
+const COLOR = { Overdue: 'red', 'Due soon': 'amber', 'Please confirm': 'amber', 'On track': 'green', Filmed: 'green', 'Future idea': 'blue', 'Needs idea': 'violet', 'Idea not sent': 'violet', Current: 'violet', 'Waiting for video': 'blue', 'Kit finished': 'red', 'Kit likely finished': 'amber' };
 const set = k => S.settings.find(s => s.key === k)?.value || '';
 const aff = id => S.affiliates.find(x => x.id === id), trk = id => S.tracks.find(t => t.id === id), row = id => S.board.find(r => r.track_id === id), idea = id => S.ideas.find(i => i.id === id);
 const tag = t => `<span class="tag ${COLOR[t] || ''}">${esc(t)}</span>`;
@@ -83,12 +83,12 @@ const steps = i => `<div class="steps">${L.STEPS.map(([k, label]) => `<button cl
 function trackCard(t) {
   const r = row(t.id), i = S.ideas.find(x => x.track_id === t.id && x.state === 'open');
   return `<section class="card"><div class="row between"><h2>${t.product}</h2><div class="row">${r ? tag(r.status) : ''}<button data-do="edittrack" data-t="${t.id}">Edit plan</button></div></div>
-  ${r ? `<p>Next video: ${due(r)}${r.last_video ? `. Last video: ${fmtDate(r.last_video)}` : ''}${r.snooze_until ? `. No reminders before ${fmtDate(r.snooze_until)}` : ''}</p>` : ''}
+  ${r ? `<p>Next video: ${due(r)}${r.last_video ? `. Last video: ${fmtDate(r.last_video)}` : ''}${r.snooze_until ? `. No reminders before ${fmtDate(r.snooze_until)}` : ''}</p><p>${L.kitText(r)} ${r.tags.filter(x => x.startsWith('Kit ')).map(tag).join('')}</p>` : ''}
   ${i?.confirm_note ? `<div class="warn row between"><span>${esc(i.confirm_note)}</span><span class="row">${confirmButtons(t.id)}</span></div>` : ''}
   ${i ? `${steps(i)}<div class="box"><div class="row between"><h3>${i.moved_on ? 'Future idea' : 'Current idea'}</h3><span class="small soft">${fmtDate(i.given_on)}</span></div>${i.moved_on ? `<p class="small soft">For the next video. Moved on ${fmtDate(i.moved_on)}.</p>` : ''}${i.angle ? `<p class="small soft">Angle: ${esc(i.angle)}</p>` : ''}<p class="text" dir="auto">${esc(i.script || i.summary)}</p>${i.reference_url ? `<p>${a(i.reference_url, 'Example video')}</p>` : ''}</div>
   <div class="row">${r ? sendButtons(r) : ''}<button data-do="editidea" data-i="${i.id}">Edit idea</button><button data-do="newidea" data-t="${t.id}">New idea</button>${i.uploaded || i.posted ? '' : `<button data-do="other" data-t="${t.id}">They filmed something else</button>`}</div>`
     : `<div class="box row between"><span>No idea is waiting.</span><button class="primary" data-do="newidea" data-t="${t.id}">Add idea</button></div>`}
-  <details><summary>Kit and notes</summary><dl><dt>Kit order</dt><dd>${esc(t.kit_order || 'None')}</dd><dt>Kit sent</dt><dd>${fmtDate(t.kit_date) || 'No date'}</dd><dt>Contacted</dt><dd>${t.contacted ? fmtDate(t.contacted_on) || 'Yes' : 'No'}</dd></dl><p class="text box" dir="auto">${esc(t.notes || 'No notes.')}</p></details></section>`;
+  <details><summary>Kit and notes</summary><dl><dt>Kit order</dt><dd>${esc(t.kit_order || 'None')}</dd><dt>Kit sent</dt><dd>${fmtDate(t.kit_date) || 'No date'}</dd><dt>Last treatment seen</dt><dd>${fmtDate(t.treatments_on) || 'None'}</dd><dt>Contacted</dt><dd>${t.contacted ? fmtDate(t.contacted_on) || 'Yes' : 'No'}</dd></dl><p class="text box" dir="auto">${esc(t.notes || 'No notes.')}</p></details></section>`;
 }
 const STATE = { open: 'Current', done: 'Filmed', replaced: 'Replaced', suggested: 'Future idea' };
 function ideaItem(i, x) {
@@ -187,7 +187,7 @@ function route() {
 const AFF = [['name', 'Full name'], ['whatsapp', 'WhatsApp number', 'tel'], ['instagram', 'Instagram link or username'], ['tiktok', 'TikTok link or username'], ['code', 'Affiliate code'], ['drive_folder', 'Drive folder link', 'url'], ['kind', 'Type', 'select', [['ambassador', 'Ambassador'], ['customer', 'Customer affiliate']]], ['partnership_ok', 'Partnership ads', 'select', [['', 'Not asked yet'], ['true', 'Allowed'], ['false', 'Not allowed']]], ['notes', 'Notes', 'area']];
 const IDEA = [['script', 'Script or idea for the affiliate', 'area'], ['reference_url', 'Example video link', 'url'], ['angle', 'Angle'], ['campaign', 'Campaign'], ['summary', 'Short internal summary', 'area']];
 const VIDEO = [['video_date', 'Video date', 'date'], ['products', 'Product', 'select', [...PRODUCTS, ['Anti-Aging + Hair', 'Both']]], ['instagram_url', 'Instagram link', 'url'], ['tiktok_url', 'TikTok link', 'url'], ['drive_url', 'Drive link', 'url'], ['ad_name', 'Ad name'], ['rating', 'Quality', 'select', [['', 'Not rated'], ...[1, 2, 3, 4, 5].map(n => [String(n), `${n} of 5`])]], ['description', 'What they filmed', 'area'], ['results', 'Results', 'area'], ['counts_for_cycle', 'Counts for the next due date', 'check']];
-const TRACK = [['active', 'Active (untick to put on hold)', 'check'], ['due_override', 'Fixed due date (empty for automatic)', 'date'], ['snooze_until', 'No reminders before', 'date'], ['kit_order', 'Kit order'], ['kit_date', 'Kit sent on', 'date'], ['contacted', 'Contacted', 'check'], ['contacted_on', 'Contacted on', 'date'], ['notes', 'Notes', 'area']];
+const TRACK = [['active', 'Active (untick to put on hold)', 'check'], ['due_override', 'Fixed due date (empty for automatic)', 'date'], ['snooze_until', 'No reminders before', 'date'], ['kit_order', 'Kit order'], ['kit_date', 'Kit sent on', 'date'], ['kits', 'Kits received (from Shopify)', 'number'], ['treatments_done', 'Treatments seen so far', 'number'], ['treatments_on', 'Last treatment seen on', 'date'], ['contacted', 'Contacted', 'check'], ['contacted_on', 'Contacted on', 'date'], ['notes', 'Notes', 'area']];
 const links = (v, ...keys) => { for (const k of keys) if (v[k] && !L.safeUrl(v[k])) throw new Error('Links must start with https://'); };
 const patch = (table, before, after) => { const c = L.changed(before, after); return Object.keys(c).length ? db.update(table, table === 'settings' ? before.key : before.id, c) : null; };
 function cleanAff(v, id) {
@@ -229,7 +229,7 @@ const DO = {
   },
   editaff() { const x = aff(+arg); form('Edit profile', [...AFF, ['archived', 'Archived (hidden from the lists)', 'check']], x, v => patch('affiliates', x, cleanAff(v, x.id))); },
   addtrack: d => form(`Add ${d.v} plan`, [['kit_order', 'Kit order'], ['kit_date', 'Kit sent on', 'date']], { kit_date: today() }, v => db.insert('tracks', { ...v, affiliate_id: +arg, product: d.v })),
-  edittrack: d => { const t = trk(+d.t); form(`${t.product} plan`, TRACK, t, v => patch('tracks', t, v)); },
+  edittrack: d => { const t = trk(+d.t); form(`${t.product} plan`, TRACK, t, v => { for (const k of ['kits', 'treatments_done']) { if (!/^\d{1,2}$/.test(v[k] || '0')) throw new Error('Please enter a whole number.'); v[k] = +(v[k] || 0); } return patch('tracks', t, v); }); },
   newidea(d) {
     const old = S.ideas.some(i => i.track_id === +d.t && i.state === 'open');
     form('New idea', old ? [...IDEA, ['keep', 'Keep the current idea as a future idea', 'check']] : IDEA, {}, v => { links(v, 'reference_url'); if (!v.script && !v.reference_url) throw new Error('Add a script, a video link, or both.'); return db.setIdea({ p_track: +d.t, p_script: v.script, p_summary: v.summary, p_angle: v.angle, p_campaign: v.campaign, p_url: v.reference_url, p_keep: !!v.keep }); }, { note: old ? 'Without the tick, the current idea is replaced.' : '' });
@@ -245,8 +245,8 @@ const DO = {
     form('Edit video', VIDEO, { ...old, products: old.products.join(' + ') }, v => { const n = cleanVideo(v); if (n.products.join() === old.products.join()) delete n.products; return patch('videos', old, n); }, { remove: () => db.remove('videos', old.id) });
   },
   editset(d) {
-    const s = S.settings.find(s => s.key === d.v), num = s.key.endsWith('_days');
-    form(s.label, [['value', 'Value', num ? 'number' : 'area']], s, v => { if (num && !/^\d{1,3}$/.test(v.value || '')) throw new Error('Please enter a whole number of days.'); return patch('settings', s, v); }, { note: s.key.endsWith('template') ? 'Filled in automatically: {name} {product} {idea} {code} {due} {folder}' : '' });
+    const s = S.settings.find(s => s.key === d.v), num = /_(days|per_kit)$/.test(s.key);
+    form(s.label, [['value', 'Value', num ? 'number' : 'area']], s, v => { if (num && !/^\d{1,3}$/.test(v.value || '')) throw new Error('Please enter a whole number.'); return patch('settings', s, v); }, { note: s.key.endsWith('template') ? 'Filled in automatically: {name} {product} {idea} {code} {due} {folder}' : '' });
   },
   undo: d => act(() => db.undo(+d.i), 'Undone'),
   bulk(d) {

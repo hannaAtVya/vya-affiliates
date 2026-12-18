@@ -1,6 +1,6 @@
 // Pure functions only: no page, no network. Tested in tests/logic.test.mjs
 export const STEPS = [['sent', 'Sent'], ['uploaded', 'Uploaded to Drive'], ['posted', 'Posted'], ['in_ads', 'Used in ads']];
-export const TAGS = ['Please confirm', 'Overdue', 'Due soon', 'Needs idea', 'Idea not sent', 'Waiting for video', 'On hold', 'Missing info', 'No date'];
+export const TAGS = ['Please confirm', 'Overdue', 'Due soon', 'Needs idea', 'Idea not sent', 'Waiting for video', 'Kit finished', 'Kit likely finished', 'On hold', 'Missing info', 'No date'];
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const safeUrl = u => { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; } };
@@ -20,6 +20,14 @@ export const dueText = r => {
   const n = r.days_left;
   return n === 0 ? 'Due today' : n < 0 ? `${-n} day${n === -1 ? '' : 's'} late` : `In ${n} day${n === 1 ? '' : 's'}`;
 };
+
+/** Kits come from Shopify. Treatments are those seen in videos or messages; later ones are only estimated. */
+export function kitText(r) {
+  if (!r.kits) return 'No kit on record';
+  const left = r.treatments_total - r.treatments_est, kits = `${r.kits} kit${r.kits === 1 ? '' : 's'}`;
+  if (!r.treatments_done) return `${kits}, ${r.treatments_total} treatments, none seen yet`;
+  return `${kits}, ${r.treatments_done} of ${r.treatments_total} treatments seen, ${r.treatments_est > r.treatments_done ? 'about ' : ''}${Math.max(0, left)} left`;
+}
 
 export function instagramUrl(v) {
   if (!v) return '';

@@ -32,5 +32,9 @@ test('a kept idea waits, comes back after filming, and steps back when unticked'
   await p.locator('.step', { hasText: 'Uploaded' }).first().click(); await btn('Save').click(); await closed(); await p.getByRole('heading', { name: 'Future idea' }).waitFor(); await card('Earlier ideas').getByText('Second idea').waitFor();
   await card('Earlier ideas').locator('.step', { hasText: 'Uploaded' }).click(); await btn('Untick').click(); await closed(); await p.getByRole('heading', { name: 'Current idea' }).waitFor(); assert.equal(await p.locator('.box', { hasText: 'Second idea' }).count(), 1);
 });
+test('kits: tags for finished kits, filter, and a new kit clears the tag', async () => {
+  await go('#/affiliates'); await p.locator('.chip', { hasText: 'Kit finished' }).click(); assert.equal(await p.locator('tbody tr').count(), 1); await p.locator('tbody tr', { hasText: 'Maya Example' }).waitFor(); await btn('Clear filters').click(); await p.locator('.chip', { hasText: 'Kit likely finished' }).click(); await p.locator('tbody tr', { hasText: 'Rana Sample' }).waitFor(); await btn('Clear filters').click();
+  await go('#/a/1'); await has('1 kit, 3 of 3 treatments seen, 0 left'); await btn('Edit plan').click(); await p.locator('#f-kits').fill('-1'); await btn('Save').click(); await has('whole number'); await p.locator('#f-kits').fill('2'); await btn('Save').click(); await closed(); await has('2 kits, 3 of 6 treatments seen, 3 left'); assert.equal(await p.locator('section').getByText('Kit finished').count(), 0); await has('Plan changed: kits');
+});
 test('sign out shows the sign-in page', async () => { await go('#/settings'); await btn('Sign out').click(); await btn('Email me a sign-in link').waitFor(); assert.equal(await p.locator('#side').isVisible(), false); });
 test('no errors in the console', () => assert.deepEqual(errors, []));
