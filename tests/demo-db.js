@@ -3,7 +3,7 @@ import { addDays, beirutToday } from '../js/logic.js';
 const day = beirutToday(), D = n => addDays(day, n), clone = x => JSON.parse(JSON.stringify(x));
 function sample() {
   const people = [['Maya Example', 'Anti-Aging', -30, -5, 1], ['Rana Sample', 'Hair', -16, null, 1], ['Nour Test', 'Anti-Aging', -12, null, 0], ['Karim Demo', 'Hair', -20, -2, 1], ['Yara Placeholder', 'Anti-Aging', -14, null, 1], ['Sami Pause', 'Hair', -40, null, 0]];
-  const s = { affiliates: [], tracks: [], ideas: [], videos: [], ads: [{ id: 1, product: 'Hair', ad: 'Sample hair ad', what_it_is: 'Creator video', market: 'Lebanon', spend: 1240, purchases: 31, roas: 3.1, ctr: 1.4, add_to_carts: 60, ran: 'Nov', status: 'Live', verdict: 'Winner', link: 'https://example.com/ad' }], settings: [
+  const s = { affiliates: [], tracks: [], ideas: [], videos: [], settings: [
     ['cadence_days', 'Video every (days)', '14'], ['first_video_days', 'First video due after kit (days)', '14'], ['due_soon_days', 'Due soon (days before)', '3'], ['remind_before_days', 'First reminder (days before)', '3'], ['remind_after_days', 'Last reminder (days after)', '3'],
     ['message_template', 'Message template', 'Hi {name}\n\nYour idea ({product}):\n\n{idea}\n\nYour code: {code}\nPlease post by {due}.\nUpload: {folder}'], ['reminder_template', 'Reminder message', 'Hi {name}, a reminder about your {product} video, planned for {due}.']].map(([key, label, value]) => ({ key, label, value, notes: null })) };
   people.forEach(([name, product, kit, last, sent], k) => {
@@ -35,13 +35,20 @@ export async function demoDb() {
     load: async () => clone({ ...s, board: board() }), activity: async () => clone(log),
     insert: async (t, r) => clone(ins(t, r)), update: async (t, ids, p) => { for (const id of [].concat(ids)) upd(t, id, p); },
     remove: async (t, id) => { note(t, id, 'delete', clone(find(t, id)), null); s[t] = s[t].filter(x => x.id !== id); },
-    setIdea: async p => { const o = s.ideas.find(i => i.track_id === p.p_track && i.state === 'open'); if (o) upd('ideas', o.id, { state: 'replaced' }); ins('ideas', { track_id: p.p_track, state: 'open', script: p.p_script, summary: p.p_summary, angle: p.p_angle, campaign: p.p_campaign, reference_url: p.p_url, given_on: day }); },
+    setIdea: async p => { const o = s.ideas.find(i => i.track_id === p.p_track && i.state === 'open'); if (o) upd('ideas', o.id, p.p_keep ? { state: 'suggested', moved_on: day } : { state: 'replaced' }); ins('ideas', { track_id: p.p_track, state: 'open', script: p.p_script, summary: p.p_summary, angle: p.p_angle, campaign: p.p_campaign, reference_url: p.p_url, given_on: day }); },
+    logOther: async p => {
+      const t = find('tracks', p.p_track), products = p.p_both ? ['Anti-Aging', 'Hair'] : [t.product], same = s.videos.find(v => v.affiliate_id === t.affiliate_id && [['instagram_url', p.p_instagram], ['tiktok_url', p.p_tiktok], ['drive_url', p.p_drive]].some(([k, u]) => u && v[k] === u)); if (same) return same.id;
+      const v = ins('videos', { affiliate_id: t.affiliate_id, products, idea_id: null, video_date: p.p_on, where_posted: [p.p_instagram && 'Instagram', p.p_tiktok && 'TikTok', p.p_drive && 'Drive'].filter(Boolean).join(' + ') || null, instagram_url: p.p_instagram, tiktok_url: p.p_tiktok, drive_url: p.p_drive, description: p.p_description, matches_idea: 'No', counts_for_cycle: true });
+      for (const k of s.tracks.filter(k => k.affiliate_id === t.affiliate_id && products.includes(k.product))) for (const i of s.ideas.filter(i => i.track_id === k.id && i.state === 'open' && (!i.given_on || i.given_on <= p.p_on))) upd('ideas', i.id, { moved_on: p.p_on });
+      for (const k of s.tracks.filter(k => k.affiliate_id === t.affiliate_id && products.includes(k.product) && k.due_override && k.due_override <= addDays(p.p_on, num('cadence_days')))) upd('tracks', k.id, { due_override: null });
+      return v.id;
+    },
     markStep: async ({ p_idea, p_step: k, p_done = true, p_on, p_proof }) => {
       const i = find('ideas', p_idea), t = find('tracks', i.track_id), film = k === 'uploaded' || k === 'posted', url = k === 'posted' ? 'instagram_url' : 'drive_url';
       upd('ideas', p_idea, { [k]: p_done, [k + '_on']: p_done ? p_on || day : null, [k + '_by']: p_done ? 'you' : null, [k + '_proof']: p_done ? p_proof || null : null, confirm_note: null });
       const v = s.videos.find(v => v.idea_id === p_idea); if (!film) return;
-      if (p_done) { if (v) upd('videos', v.id, { [url]: p_proof }); else ins('videos', { affiliate_id: t.affiliate_id, products: [t.product], idea_id: p_idea, video_date: p_on || day, where_posted: k === 'posted' ? 'Instagram' : 'Drive', [url]: p_proof, counts_for_cycle: true }); if (i.state === 'open') upd('ideas', p_idea, { state: 'done' }); }
-      else if (!i.uploaded && !i.posted) { if (v) s.videos = s.videos.filter(x => x !== v); upd('ideas', p_idea, { state: 'open' }); }
+      if (p_done) { if (v) upd('videos', v.id, { [url]: p_proof }); else ins('videos', { affiliate_id: t.affiliate_id, products: [t.product], idea_id: p_idea, video_date: p_on || day, where_posted: k === 'posted' ? 'Instagram' : 'Drive', [url]: p_proof, counts_for_cycle: true }); if (i.state === 'open') { upd('ideas', p_idea, { state: 'done' }); const n = s.ideas.filter(x => x.track_id === t.id && x.state === 'suggested').sort((a, b) => (a.given_on || '9').localeCompare(b.given_on || '9') || a.id - b.id)[0]; if (n) upd('ideas', n.id, { state: 'open' }); } }
+      else if (!i.uploaded && !i.posted) { if (v) s.videos = s.videos.filter(x => x !== v); for (const x of s.ideas.filter(x => x.track_id === t.id && x.state === 'open' && x.moved_on)) upd('ideas', x.id, { state: 'suggested' }); upd('ideas', p_idea, { state: 'open' }); }
     },
     undo: async id => { const e = log.find(x => x.id === id), k = e.table_name; if (e.action === 'insert') s[k] = s[k].filter(x => String(x[key(k)]) !== e.row_id); else if (e.action === 'delete') s[k].push(e.old); else Object.assign(s[k].find(x => String(x[key(k)]) === e.row_id), e.old); e.undone = true; },
   };

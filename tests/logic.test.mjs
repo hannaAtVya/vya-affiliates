@@ -31,3 +31,8 @@ test('today groups leave out affiliates on hold', () => {
 });
 test('only changed fields are saved', () => { eq(L.changed({ a: 1, b: null, c: 'x', d: true }, { a: 1, b: null, c: null, d: false }), { c: null, d: false }); eq(L.changed({}, { a: null, b: 'n' }), { b: 'n' }); });
 test('history wording', () => { eq(L.describeChange({ table_name: 'ideas', action: 'update', old: { sent: false, updated_at: 1 }, new: { sent: true, updated_at: 2 } }), 'Idea changed: sent'); eq(L.describeChange({ table_name: 'videos', action: 'insert' }), 'Video added'); });
+test('timeline: earliest due first, one entry per person, on hold last', () => {
+  const b = (affiliate_id, name, product, next_due, active = true) => ({ affiliate_id, name, product, next_due, active });
+  eq(L.timelineRows([b(1, 'A', 'Hair', '2026-12-20'), b(2, 'B', 'Hair', '2026-12-01', false), b(3, 'C', 'Hair', '2026-12-25'), b(3, 'C', 'Anti-Aging', '2026-12-05'), b(4, 'D', 'Hair', null)]).map(p => p.name + p.rows.map(r => r.product[0]).join('')), ['CAH', 'AH', 'DH', 'BH']);
+});
+test('tiktok links', () => { eq(L.tiktokUrl('@a.b_c'), 'https://www.tiktok.com/@a.b_c'); eq(L.tiktokUrl('tiktok.com/@abc?x=1'), 'https://www.tiktok.com/@abc'); eq(L.tiktokUrl('https://www.tiktok.com/@abc'), 'https://www.tiktok.com/@abc'); eq(L.tiktokUrl('not a name'), ''); eq(L.tiktokUrl(null), ''); });

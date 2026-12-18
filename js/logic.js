@@ -1,5 +1,5 @@
 // Pure functions only: no page, no network. Tested in tests/logic.test.mjs
-export const STEPS = [['sent', 'Sent'], ['uploaded', 'Uploaded to Drive'], ['posted', 'Posted on Instagram'], ['in_ads', 'Used in ads']];
+export const STEPS = [['sent', 'Sent'], ['uploaded', 'Uploaded to Drive'], ['posted', 'Posted'], ['in_ads', 'Used in ads']];
 export const TAGS = ['Please confirm', 'Overdue', 'Due soon', 'Needs idea', 'Idea not sent', 'Waiting for video', 'On hold', 'Missing info', 'No date'];
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,6 +27,12 @@ export function instagramUrl(v) {
   if (/^https?:/i.test(s)) return safeUrl(s);
   const h = s.replace(/^@/, '').replace(/^(www\.)?instagram\.com\//i, '').replace(/[/?].*$/, '');
   return /^[\w.]+$/.test(h) ? `https://www.instagram.com/${h}/` : '';
+}
+export function tiktokUrl(v) {
+  const s = String(v ?? '').trim(); if (!s) return '';
+  if (/^https?:/i.test(s)) return safeUrl(s);
+  const h = s.replace(/^(www\.)?tiktok\.com\//i, '').replace(/^@/, '').replace(/[/?].*$/, '');
+  return /^[\w.]+$/.test(h) ? `https://www.tiktok.com/@${h}` : '';
 }
 export const normalizePhone = v => {
   let s = String(v ?? '').trim(); if (!s) return null;
@@ -78,4 +84,11 @@ export function describeChange(a) {
   if (a.action === 'delete') return `${what} deleted`;
   const keys = Object.keys(a.new || {}).filter(k => !HIDE.has(k) && JSON.stringify(a.old?.[k]) !== JSON.stringify(a.new[k]));
   return `${what} changed: ${keys.map(k => k.replace(/_/g, ' ')).join(', ')}`;
+}
+
+/** One entry per person for the timeline: earliest due first, people fully on hold last */
+export function timelineRows(board) {
+  const by = new Map(); for (const r of board) by.set(r.affiliate_id, [...(by.get(r.affiliate_id) || []), r]);
+  const key = r => (r.active ? '0' : '1') + (r.next_due || '9999');
+  return [...by.values()].map(rows => { rows.sort((a, b) => key(a).localeCompare(key(b))); return { name: rows[0].name, rows }; }).sort((a, b) => key(a.rows[0]).localeCompare(key(b.rows[0])) || a.name.localeCompare(b.name));
 }

@@ -6,18 +6,18 @@ const $ = s => document.querySelector(s), main = $('#main'), dlg = $('#dlg');
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 let db, S = null, tab = 'today', arg = '', log = null;
 const picked = new Set();
-const F = { q: '', tags: [], product: '', sort: 'due' }, Q = { ideas: '', videos: '', ads: '', state: '' };
+const F = { q: '', tags: [], product: '', sort: 'due' }, Q = { ideas: '', videos: '', timeline: '', state: '' };
 
 /* ---------- small helpers ---------- */
 const I = {
   today: '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>', affiliates: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-4 2.500-6 6-6s6 2 6 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3 2.700 3 5.500"/>',
   ideas: '<path d="M9 18h6M10 21h4M8.500 15A6.500 6.500 0 1 1 15.500 15L15 18H9z"/>', videos: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/>',
-  ads: '<path d="M4 10v4h4l8 5V5l-8 5zM19 9v6"/>', settings: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  timeline: '<path d="M4 7h9M9 12h9M6 17h7"/>', settings: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
   alert: '<path d="M12 4l9 16H3zM12 10v4M12 17v.1"/>', clock: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3 2"/>', send: '<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
 };
 const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
-const NAV = [['today', 'Today'], ['affiliates', 'Affiliates'], ['ideas', 'Ideas'], ['videos', 'Videos'], ['ads', 'Hair ads'], ['settings', 'Settings']];
-const COLOR = { Overdue: 'red', 'Due soon': 'amber', 'Please confirm': 'amber', 'On track': 'green', Filmed: 'green', 'Needs idea': 'violet', 'Idea not sent': 'violet', Current: 'violet', 'Waiting for video': 'blue' };
+const NAV = [['today', 'Today'], ['timeline', 'Timeline'], ['affiliates', 'Affiliates'], ['ideas', 'Ideas'], ['videos', 'Videos'], ['settings', 'Settings']];
+const COLOR = { Overdue: 'red', 'Due soon': 'amber', 'Please confirm': 'amber', 'On track': 'green', Filmed: 'green', 'Future idea': 'blue', 'Needs idea': 'violet', 'Idea not sent': 'violet', Current: 'violet', 'Waiting for video': 'blue' };
 const set = k => S.settings.find(s => s.key === k)?.value || '';
 const aff = id => S.affiliates.find(x => x.id === id), trk = id => S.tracks.find(t => t.id === id), row = id => S.board.find(r => r.track_id === id), idea = id => S.ideas.find(i => i.id === id);
 const tag = t => `<span class="tag ${COLOR[t] || ''}">${esc(t)}</span>`;
@@ -72,8 +72,8 @@ function form(title, fields, values, save, { button = 'Save', note = '', remove 
 /* ---------- pieces ---------- */
 const due = r => r.next_due ? `${fmtDate(r.next_due)} <span class="small ${r.active && r.days_left < 0 ? 'late' : 'soft'}">${L.dueText(r)}</span>` : '<span class="soft">No date</span>';
 const progress = r => {
-  const on = [r.idea_id, r.sent, r.uploaded, r.posted].map(Boolean), names = ['Idea ready', 'Sent', 'On Drive', 'On Instagram'].filter((_, i) => on[i]);
-  return `<span class="dots" role="img" title="Idea, sent, Drive, Instagram" aria-label="${names.join(', ') || 'No idea yet'}">${on.map(x => `<i${x ? ' class="on"' : ''}></i>`).join('')}</span>`;
+  const on = [r.idea_id, r.sent, r.uploaded, r.posted].map(Boolean), names = ['Idea ready', 'Sent', 'On Drive', 'Posted'].filter((_, i) => on[i]);
+  return `<span class="dots" role="img" title="Idea, sent, Drive, posted" aria-label="${names.join(', ') || 'No idea yet'}">${on.map(x => `<i${x ? ' class="on"' : ''}></i>`).join('')}</span>`;
 };
 const sendButtons = r => `<button data-do="copy" data-t="${r.track_id}">Copy message</button>${r.whatsapp ? `<button data-do="wa" data-t="${r.track_id}">WhatsApp</button>` : ''}`;
 const confirmButtons = t => `<button data-do="yes" data-t="${t}">Yes, tick it</button><button data-do="no" data-t="${t}">No</button>`;
@@ -85,20 +85,20 @@ function trackCard(t) {
   return `<section class="card"><div class="row between"><h2>${t.product}</h2><div class="row">${r ? tag(r.status) : ''}<button data-do="edittrack" data-t="${t.id}">Edit plan</button></div></div>
   ${r ? `<p>Next video: ${due(r)}${r.last_video ? `. Last video: ${fmtDate(r.last_video)}` : ''}${r.snooze_until ? `. No reminders before ${fmtDate(r.snooze_until)}` : ''}</p>` : ''}
   ${i?.confirm_note ? `<div class="warn row between"><span>${esc(i.confirm_note)}</span><span class="row">${confirmButtons(t.id)}</span></div>` : ''}
-  ${i ? `${steps(i)}<div class="box"><div class="row between"><h3>Current idea</h3><span class="small soft">${fmtDate(i.given_on)}</span></div>${i.angle ? `<p class="small soft">Angle: ${esc(i.angle)}</p>` : ''}<p class="text" dir="auto">${esc(i.script || i.summary)}</p>${i.reference_url ? `<p>${a(i.reference_url, 'Example video')}</p>` : ''}</div>
-  <div class="row">${r ? sendButtons(r) : ''}<button data-do="editidea" data-i="${i.id}">Edit idea</button><button data-do="newidea" data-t="${t.id}">New idea</button></div>`
+  ${i ? `${steps(i)}<div class="box"><div class="row between"><h3>${i.moved_on ? 'Future idea' : 'Current idea'}</h3><span class="small soft">${fmtDate(i.given_on)}</span></div>${i.moved_on ? `<p class="small soft">For the next video. Moved on ${fmtDate(i.moved_on)}.</p>` : ''}${i.angle ? `<p class="small soft">Angle: ${esc(i.angle)}</p>` : ''}<p class="text" dir="auto">${esc(i.script || i.summary)}</p>${i.reference_url ? `<p>${a(i.reference_url, 'Example video')}</p>` : ''}</div>
+  <div class="row">${r ? sendButtons(r) : ''}<button data-do="editidea" data-i="${i.id}">Edit idea</button><button data-do="newidea" data-t="${t.id}">New idea</button>${i.uploaded || i.posted ? '' : `<button data-do="other" data-t="${t.id}">They filmed something else</button>`}</div>`
     : `<div class="box row between"><span>No idea is waiting.</span><button class="primary" data-do="newidea" data-t="${t.id}">Add idea</button></div>`}
   <details><summary>Kit and notes</summary><dl><dt>Kit order</dt><dd>${esc(t.kit_order || 'None')}</dd><dt>Kit sent</dt><dd>${fmtDate(t.kit_date) || 'No date'}</dd><dt>Contacted</dt><dd>${t.contacted ? fmtDate(t.contacted_on) || 'Yes' : 'No'}</dd></dl><p class="text box" dir="auto">${esc(t.notes || 'No notes.')}</p></details></section>`;
 }
-const STATE = { open: 'Current', done: 'Filmed', replaced: 'Replaced', suggested: 'Suggested' };
+const STATE = { open: 'Current', done: 'Filmed', replaced: 'Replaced', suggested: 'Future idea' };
 function ideaItem(i, x) {
-  const t = trk(i.track_id), links = [a(i.posted_proof, 'Instagram video'), a(i.uploaded_proof, 'Drive video'), a(i.reference_url, 'Example video')].filter(Boolean).join(' · ');
-  return `<div class="hist"><div class="row between"><div>${x ? `<a class="name" href="#/a/${x.id}">${esc(x.name)}</a> ` : ''}<span class="soft">${t.product}, ${fmtDate(i.given_on)}</span> ${tag(STATE[i.state])}</div><button class="link" data-do="editidea" data-i="${i.id}">Edit</button></div>
+  const t = trk(i.track_id), links = [a(i.posted_proof, 'Posted video'), a(i.uploaded_proof, 'Drive video'), a(i.reference_url, 'Example video')].filter(Boolean).join(' · ');
+  return `<div class="hist"><div class="row between"><div>${x ? `<a class="name" href="#/a/${x.id}">${esc(x.name)}</a> ` : ''}<span class="soft">${t.product}, ${fmtDate(i.given_on)}</span> ${tag(i.state === 'open' && i.moved_on ? STATE.suggested : STATE[i.state])}</div><button class="link" data-do="editidea" data-i="${i.id}">Edit</button></div>
   <p class="text" dir="auto">${esc(i.script || i.summary)}</p>${i.angle ? `<p class="small soft">Angle: ${esc(i.angle)}</p>` : ''}${links ? `<p class="small">${links}</p>` : ''}${i.original_idea ? `<details><summary>Idea originally given</summary><p class="text" dir="auto">${esc(i.original_idea)}</p></details>` : ''}${i.state === 'done' && !x ? steps(i) : ''}</div>`;
 }
 function videoItem(v, x) {
   const more = [['What they filmed', v.description], ['Idea given', v.idea_given], ['Matches the idea', v.matches_idea], ['How it was checked', v.how_checked], ['Results', v.results]].filter(p => p[1]);
-  const facts = [a(v.instagram_url, 'Instagram'), a(v.drive_url, 'Drive'), v.ad_name ? `Ad: ${esc(v.ad_name)}` : '', v.rating ? `Quality ${v.rating} of 5` : '', v.counts_for_cycle ? '' : 'Not counted for the due date'].filter(Boolean).join(' · ');
+  const facts = [a(v.instagram_url, 'Instagram'), a(v.tiktok_url, 'TikTok'), a(v.drive_url, 'Drive'), v.ad_name ? `Ad: ${esc(v.ad_name)}` : '', v.rating ? `Quality ${v.rating} of 5` : '', v.counts_for_cycle ? '' : 'Not counted for the due date'].filter(Boolean).join(' · ');
   return `<div class="hist"><div class="row between"><div>${x ? `<a class="name" href="#/a/${x.id}">${esc(x.name)}</a> ` : ''}<b>${fmtDate(v.video_date, { day: 'numeric', month: 'short', year: 'numeric' })}</b> <span class="soft">${esc([v.products.join(' + '), v.where_posted].filter(Boolean).join(', '))}</span></div><button class="link" data-do="editvideo" data-i="${v.id}">Edit</button></div><p class="small">${facts}</p>${more.length ? `<details><summary>Details and results</summary>${more.map(([k, t]) => `<p class="small soft">${k}</p><p class="text" dir="auto">${esc(t)}</p>`).join('')}</details>` : ''}</div>`;
 }
 const search = (value, hint) => `<input id="q" type="search" autocomplete="off" aria-label="${hint}" placeholder="${hint}" value="${esc(value)}">`;
@@ -129,8 +129,8 @@ const pages = {
     const ts = S.tracks.filter(t => t.affiliate_id === x.id), vids = S.videos.filter(v => v.affiliate_id === x.id).sort((p, q) => (q.video_date || '').localeCompare(p.video_date || ''));
     const past = S.ideas.filter(i => i.state !== 'open' && ts.some(t => t.id === i.track_id)).sort((p, q) => (q.given_on || '').localeCompare(p.given_on || '') || q.id - p.id);
     const free = PRODUCTS.map(p => p[0]).filter(p => !ts.some(t => t.product === p)), val = v => v ? esc(v) : '<span class="soft">Not filled in</span>';
-    return `<p class="small"><a href="#/affiliates">All affiliates</a></p><div class="head"><h1>${esc(x.name)}</h1><div class="row">${a(L.instagramUrl(x.instagram), 'Instagram', 'btn')}${a(L.whatsappUrl(x.whatsapp), 'WhatsApp', 'btn')}${a(x.drive_folder, 'Drive folder', 'btn')}<button data-do="editaff">Edit profile</button></div></div>
-    <section class="card two"><dl><dt>WhatsApp</dt><dd>${val(x.whatsapp)}</dd><dt>Instagram</dt><dd>${val(x.instagram)}</dd><dt>Code</dt><dd>${val(x.code)}</dd></dl><dl><dt>Type</dt><dd>${x.kind === 'customer' ? 'Customer affiliate' : 'Ambassador'}</dd><dt>Partnership ads</dt><dd>${x.partnership_ok == null ? val() : x.partnership_ok ? 'Allowed' : 'Not allowed'}</dd><dt>Notes</dt><dd class="text" dir="auto">${esc(x.notes || 'None')}</dd></dl>${x.kind_note ? `<p class="small soft">${esc(x.kind_note)}</p>` : ''}</section>
+    return `<p class="small"><a href="#/affiliates">All affiliates</a></p><div class="head"><h1>${esc(x.name)}</h1><div class="row">${a(L.instagramUrl(x.instagram), 'Instagram', 'btn')}${a(L.tiktokUrl(x.tiktok), 'TikTok', 'btn')}${a(L.whatsappUrl(x.whatsapp), 'WhatsApp', 'btn')}${a(x.drive_folder, 'Drive folder', 'btn')}<button data-do="editaff">Edit profile</button></div></div>
+    <section class="card two"><dl><dt>WhatsApp</dt><dd>${val(x.whatsapp)}</dd><dt>Instagram</dt><dd>${val(x.instagram)}</dd><dt>TikTok</dt><dd>${val(x.tiktok)}</dd><dt>Code</dt><dd>${val(x.code)}</dd></dl><dl><dt>Type</dt><dd>${x.kind === 'customer' ? 'Customer affiliate' : 'Ambassador'}</dd><dt>Partnership ads</dt><dd>${x.partnership_ok == null ? val() : x.partnership_ok ? 'Allowed' : 'Not allowed'}</dd><dt>Notes</dt><dd class="text" dir="auto">${esc(x.notes || 'None')}</dd></dl>${x.kind_note ? `<p class="small soft">${esc(x.kind_note)}</p>` : ''}</section>
     ${ts.map(trackCard).join('')}${free.length ? `<p class="row">${free.map(p => `<button data-do="addtrack" data-v="${p}">Add ${p} plan</button>`).join('')}</p><br>` : ''}
     <section class="card"><div class="row between"><h2>Videos <span class="count">${vids.length}</span></h2><button data-do="addvideo">Add video</button></div>${vids.map(v => videoItem(v)).join('') || '<p class="soft">No video yet.</p>'}</section>
     <section class="card"><h2>Earlier ideas <span class="count">${past.length}</span></h2>${past.map(i => ideaItem(i)).join('') || '<p class="soft">None yet.</p>'}</section>
@@ -144,10 +144,20 @@ const pages = {
     const list = S.videos.filter(v => L.matches(Q.videos, aff(v.affiliate_id)?.name, v.products.join(' '), v.ad_name, v.description, v.results, v.where_posted)).sort((p, q) => (q.video_date || '').localeCompare(p.video_date || ''));
     return `<div class="head"><h1>Videos <span class="count">${list.length}</span></h1></div><div class="tools">${search(Q.videos, 'Search name, ad or results')}</div><section class="card">${list.map(v => videoItem(v, aff(v.affiliate_id))).join('') || '<p class="empty">No video matches.</p>'}</section>`;
   },
-  ads() {
-    const n = (v, d = 0) => v == null ? '' : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: 2 });
-    const list = S.ads.filter(x => L.matches(Q.ads, x.ad, x.what_it_is, x.market, x.status, x.verdict)).sort((p, q) => (q.spend ?? -1) - (p.spend ?? -1));
-    return `<div class="head"><h1>Hair ads <span class="count">${list.length}</span></h1></div><div class="tools">${search(Q.ads, 'Search ad, market or verdict')}</div><div class="card scroll"><table><thead><tr><th>Ad</th><th class="num">Spend $</th><th class="num">Purchases</th><th class="num">ROAS</th><th class="num">Link CTR %</th><th class="num">Add to carts</th><th>Status</th><th>Verdict</th></tr></thead><tbody>${list.map(x => `<tr><td>${a(x.link, x.ad) || esc(x.ad)}<div class="small soft">${esc([x.market, x.what_it_is, x.ran].filter(Boolean).join(' · '))}</div></td><td class="num">${n(x.spend)}</td><td class="num">${n(x.purchases)}</td><td class="num">${n(x.roas, 2)}</td><td class="num">${n(x.ctr, 2)}</td><td class="num">${n(x.add_to_carts)}</td><td>${esc(x.status)}</td><td>${esc(x.verdict)} <button class="link" data-do="editad" data-i="${x.id}">Edit</button></td></tr>`).join('')}</tbody></table></div>`;
+  timeline() {
+    const t0 = today(), from = L.addDays(t0, -42), span = 63, x = d => `${Math.min(99, Math.max(1, (Date.parse(d) - Date.parse(from)) / 864e5 / span * 100)).toFixed(2)}%`;
+    const weeks = Array.from({ length: 9 }, (_, i) => L.addDays(from, i * 7)), now = x(t0), ago = d => { const n = Math.round((Date.parse(t0) - Date.parse(d)) / 864e5); return n <= 0 ? 'today' : n === 1 ? '1 day ago' : `${n} days ago`; };
+    const people = L.timelineRows(S.board).filter(p => L.matches(Q.timeline, p.name, ...p.rows.map(r => r.product)));
+    const chart = r => {
+      const vids = S.videos.filter(v => v.affiliate_id === r.affiliate_id && v.products.includes(r.product) && v.video_date >= from), late = r.active && r.days_left < 0, start = r.last_video || r.kit_date;
+      return `<svg class="tl" role="img" aria-label="${esc(r.name)} ${r.product}: last video ${fmtDate(r.last_video) || 'none yet'}, next due ${fmtDate(r.next_due) || 'no date'}">${weeks.map(d => `<line class="grid" x1="${x(d)}" x2="${x(d)}" y1="0" y2="100%"/>`).join('')}<line class="now" x1="${now}" x2="${now}" y1="0" y2="100%"/>
+      ${start && r.next_due ? `<line class="wait" x1="${x(start)}" x2="${x(r.next_due)}" y1="50%" y2="50%"/>` : ''}${late ? `<line class="over" x1="${x(r.next_due)}" x2="${now}" y1="50%" y2="50%"/>` : ''}
+      ${vids.map(v => `<circle class="${v.instagram_url || v.tiktok_url ? 'ig' : 'dr'}" cx="${x(v.video_date)}" cy="50%" r="6"><title>${fmtDate(v.video_date)}, ${esc(v.where_posted || 'video')}</title></circle>`).join('')}${r.next_due ? `<rect class="${late ? 'late' : r.status === 'Due soon' ? 'soon' : 'due'}" x="${x(r.next_due)}" y="50%" width="4" height="20" rx="2" transform="translate(-2 -10)"><title>Due ${fmtDate(r.next_due)}</title></rect>` : ''}</svg>`;
+    };
+    return `<div class="head"><div><h1>Timeline</h1><p class="soft">Last video and next due date for each person</p></div></div><div class="tools">${search(Q.timeline, 'Search name')}</div>
+    <section class="card"><div class="legend small soft"><span><i class="k ig"></i>Posted</span><span><i class="k dr"></i>Drive only</span><span><i class="k due"></i>Due date</span><span><i class="k late"></i>Late</span></div>
+    <div class="trow thead small soft"><span>Affiliate</span><span>Last video</span><span>Next due</span><svg class="tl axis" aria-hidden="true">${weeks.filter((_, i) => i % 2 === 0).map(d => `<text x="${x(d)}" y="15" text-anchor="${d === from ? 'start' : 'middle'}"${d === t0 ? ' class="t"' : ''}>${d === t0 ? 'Today' : fmtDate(d)}</text>`).join('')}</svg></div>
+    ${people.map(p => p.rows.map((r, i) => `<div class="trow${i ? ' more' : ''}"><div><a class="name" href="#/a/${r.affiliate_id}">${esc(r.name)}</a><div class="small soft">${r.product}</div></div><div><span class="lab">Last video</span>${r.last_video ? `${fmtDate(r.last_video)}<div class="small soft">${ago(r.last_video)}</div>` : '<span class="soft">None yet</span>'}</div><div><span class="lab">Next due</span>${r.active ? `${fmtDate(r.next_due) || 'No date'}<div class="small ${r.days_left < 0 ? 'late' : 'soft'}">${L.dueText(r)}</div>` : '<span class="soft">On hold</span>'}</div>${chart(r)}</div>`).join('')).join('') || '<p class="empty">Nobody matches this search.</p>'}</section>`;
   },
   settings() {
     const list = [...S.settings].sort((p, q) => (p.value || '').length - (q.value || '').length), old = S.affiliates.filter(x => x.archived);
@@ -174,9 +184,9 @@ function route() {
 }
 
 /* ---------- edits ---------- */
-const AFF = [['name', 'Full name'], ['whatsapp', 'WhatsApp number', 'tel'], ['instagram', 'Instagram link or username'], ['code', 'Affiliate code'], ['drive_folder', 'Drive folder link', 'url'], ['kind', 'Type', 'select', [['ambassador', 'Ambassador'], ['customer', 'Customer affiliate']]], ['partnership_ok', 'Partnership ads', 'select', [['', 'Not asked yet'], ['true', 'Allowed'], ['false', 'Not allowed']]], ['notes', 'Notes', 'area']];
+const AFF = [['name', 'Full name'], ['whatsapp', 'WhatsApp number', 'tel'], ['instagram', 'Instagram link or username'], ['tiktok', 'TikTok link or username'], ['code', 'Affiliate code'], ['drive_folder', 'Drive folder link', 'url'], ['kind', 'Type', 'select', [['ambassador', 'Ambassador'], ['customer', 'Customer affiliate']]], ['partnership_ok', 'Partnership ads', 'select', [['', 'Not asked yet'], ['true', 'Allowed'], ['false', 'Not allowed']]], ['notes', 'Notes', 'area']];
 const IDEA = [['script', 'Script or idea for the affiliate', 'area'], ['reference_url', 'Example video link', 'url'], ['angle', 'Angle'], ['campaign', 'Campaign'], ['summary', 'Short internal summary', 'area']];
-const VIDEO = [['video_date', 'Video date', 'date'], ['products', 'Product', 'select', [...PRODUCTS, ['Anti-Aging + Hair', 'Both']]], ['instagram_url', 'Instagram link', 'url'], ['drive_url', 'Drive link', 'url'], ['ad_name', 'Ad name'], ['rating', 'Quality', 'select', [['', 'Not rated'], ...[1, 2, 3, 4, 5].map(n => [String(n), `${n} of 5`])]], ['description', 'What they filmed', 'area'], ['results', 'Results', 'area'], ['counts_for_cycle', 'Counts for the next due date', 'check']];
+const VIDEO = [['video_date', 'Video date', 'date'], ['products', 'Product', 'select', [...PRODUCTS, ['Anti-Aging + Hair', 'Both']]], ['instagram_url', 'Instagram link', 'url'], ['tiktok_url', 'TikTok link', 'url'], ['drive_url', 'Drive link', 'url'], ['ad_name', 'Ad name'], ['rating', 'Quality', 'select', [['', 'Not rated'], ...[1, 2, 3, 4, 5].map(n => [String(n), `${n} of 5`])]], ['description', 'What they filmed', 'area'], ['results', 'Results', 'area'], ['counts_for_cycle', 'Counts for the next due date', 'check']];
 const TRACK = [['active', 'Active (untick to put on hold)', 'check'], ['due_override', 'Fixed due date (empty for automatic)', 'date'], ['snooze_until', 'No reminders before', 'date'], ['kit_order', 'Kit order'], ['kit_date', 'Kit sent on', 'date'], ['contacted', 'Contacted', 'check'], ['contacted_on', 'Contacted on', 'date'], ['notes', 'Notes', 'area']];
 const links = (v, ...keys) => { for (const k of keys) if (v[k] && !L.safeUrl(v[k])) throw new Error('Links must start with https://'); };
 const patch = (table, before, after) => { const c = L.changed(before, after); return Object.keys(c).length ? db.update(table, table === 'settings' ? before.key : before.id, c) : null; };
@@ -187,7 +197,7 @@ function cleanAff(v, id) {
   links(v, 'drive_folder'); return { ...v, whatsapp, partnership_ok: v.partnership_ok == null ? null : v.partnership_ok === 'true' };
 }
 function cleanVideo(v) {
-  links(v, 'instagram_url', 'drive_url'); if (!v.video_date) throw new Error('Please choose the video date.');
+  links(v, 'instagram_url', 'tiktok_url', 'drive_url'); if (!v.video_date) throw new Error('Please choose the video date.');
   return { ...v, products: v.products.split(' + '), rating: v.rating ? +v.rating : null };
 }
 const whatsapp = (r, text, title) => r.whatsapp ? window.open(L.whatsappUrl(r.whatsapp, text), '_blank', 'noopener') : showText(title, text);
@@ -213,16 +223,20 @@ const DO = {
   no: d => act(() => db.update('ideas', row(+d.t).idea_id, { confirm_note: null, confirm_step: null, confirm_on: null, confirm_proof: null }), 'Cleared'),
   step(d) {
     const i = idea(+d.i), k = d.s, label = L.STEPS.find(s => s[0] === k)[1], film = k === 'uploaded' || k === 'posted', go = p => db.markStep({ p_idea: i.id, p_step: k, ...p });
-    if (i[k]) return form(`Untick "${label}"?`, [], {}, () => go({ p_done: false }), { button: 'Untick', note: film ? 'If the video is no longer on Drive or Instagram, its empty entry is removed too.' : '' });
+    if (i[k]) return form(`Untick "${label}"?`, [], {}, () => go({ p_done: false }), { button: 'Untick', note: film ? 'If the video is no longer on Drive or posted, its empty entry is removed too.' : '' });
     if (k === 'sent') return act(() => go({}), 'Marked as sent');
-    form(label, [['p_on', 'Date', 'date'], ['p_proof', k === 'in_ads' ? 'Ad name' : k === 'posted' ? 'Instagram link' : 'Drive link', k === 'in_ads' ? 'text' : 'url']], { p_on: today() }, v => { if (film) links(v, 'p_proof'); return go(v); }, { note: film && i.state === 'open' ? 'This also adds the video and starts the count to the next one.' : '' });
+    form(label, [['p_on', 'Date', 'date'], ['p_proof', k === 'in_ads' ? 'Ad name' : k === 'posted' ? 'Instagram or TikTok link' : 'Drive link', k === 'in_ads' ? 'text' : 'url']], { p_on: today() }, v => { if (film) links(v, 'p_proof'); return go(v); }, { note: film && i.state === 'open' ? 'This also adds the video and starts the count to the next one.' : '' });
   },
   editaff() { const x = aff(+arg); form('Edit profile', [...AFF, ['archived', 'Archived (hidden from the lists)', 'check']], x, v => patch('affiliates', x, cleanAff(v, x.id))); },
   addtrack: d => form(`Add ${d.v} plan`, [['kit_order', 'Kit order'], ['kit_date', 'Kit sent on', 'date']], { kit_date: today() }, v => db.insert('tracks', { ...v, affiliate_id: +arg, product: d.v })),
   edittrack: d => { const t = trk(+d.t); form(`${t.product} plan`, TRACK, t, v => patch('tracks', t, v)); },
   newidea(d) {
     const old = S.ideas.some(i => i.track_id === +d.t && i.state === 'open');
-    form('New idea', IDEA, {}, v => { links(v, 'reference_url'); if (!v.script && !v.reference_url) throw new Error('Add a script, a video link, or both.'); return db.setIdea({ p_track: +d.t, p_script: v.script, p_summary: v.summary, p_angle: v.angle, p_campaign: v.campaign, p_url: v.reference_url }); }, { note: old ? 'The current idea moves to the earlier ideas.' : '' });
+    form('New idea', old ? [...IDEA, ['keep', 'Keep the current idea as a future idea', 'check']] : IDEA, {}, v => { links(v, 'reference_url'); if (!v.script && !v.reference_url) throw new Error('Add a script, a video link, or both.'); return db.setIdea({ p_track: +d.t, p_script: v.script, p_summary: v.summary, p_angle: v.angle, p_campaign: v.campaign, p_url: v.reference_url, p_keep: !!v.keep }); }, { note: old ? 'Without the tick, the current idea is replaced.' : '' });
+  },
+  other(d) {
+    const t = trk(+d.t);
+    form('They filmed something else', [['p_on', 'Video date', 'date'], ['p_instagram', 'Instagram link', 'url'], ['p_tiktok', 'TikTok link', 'url'], ['p_drive', 'Drive link', 'url'], ['p_description', 'What they filmed', 'area'], ['p_both', 'It shows both kits', 'check']], { p_on: today() }, v => { links(v, 'p_instagram', 'p_tiktok', 'p_drive'); if (!v.p_on) throw new Error('Please choose the video date.'); return db.logOther({ p_track: t.id, ...v }); }, { note: 'The video goes on the timeline on this date. The current idea becomes the future idea for their next video.' });
   },
   editidea(d) { const i = idea(+d.i); form('Edit idea', IDEA, i, v => { links(v, 'reference_url'); if (!v.script && !v.summary && !v.reference_url) throw new Error('Add a script, a summary or a link.'); return patch('ideas', i, v); }); },
   addvideo: () => form('Add video', VIDEO, { video_date: today(), products: S.tracks.find(t => t.affiliate_id === +arg)?.product, counts_for_cycle: true }, v => db.insert('videos', { ...cleanVideo(v), affiliate_id: +arg, logged_on: today() }), { note: 'If the video follows the current idea, tick the step on the idea instead.' }),
@@ -230,7 +244,6 @@ const DO = {
     const old = S.videos.find(v => v.id === +d.i);
     form('Edit video', VIDEO, { ...old, products: old.products.join(' + ') }, v => { const n = cleanVideo(v); if (n.products.join() === old.products.join()) delete n.products; return patch('videos', old, n); }, { remove: () => db.remove('videos', old.id) });
   },
-  editad: d => { const x = S.ads.find(x => x.id === +d.i); form('Edit ad', [['ad', 'Ad'], ['status', 'Status'], ['verdict', 'Verdict', 'area'], ['link', 'Link']], x, v => { if (!v.ad) throw new Error('Please enter a name.'); return patch('ads', x, v); }); },
   editset(d) {
     const s = S.settings.find(s => s.key === d.v), num = s.key.endsWith('_days');
     form(s.label, [['value', 'Value', num ? 'number' : 'area']], s, v => { if (num && !/^\d{1,3}$/.test(v.value || '')) throw new Error('Please enter a whole number of days.'); return patch('settings', s, v); }, { note: s.key.endsWith('template') ? 'Filled in automatically: {name} {product} {idea} {code} {due} {folder}' : '' });

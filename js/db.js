@@ -15,8 +15,8 @@ export function liveDb() {
     async signIn(email) { ok(await c.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } })); },
     async signOut() { await c.auth.signOut(); },
     async load() {
-      const [board, affiliates, tracks, ideas, videos, ads, settings] = await Promise.all([all('board', 'track_id'), all('affiliates', 'id'), all('tracks', 'id'), all('ideas', 'id'), all('videos', 'id'), all('ads', 'id'), all('settings', 'key')]);
-      return { board, affiliates, tracks, ideas, videos, ads, settings };
+      const [board, affiliates, tracks, ideas, videos, settings] = await Promise.all([all('board', 'track_id'), all('affiliates', 'id'), all('tracks', 'id'), all('ideas', 'id'), all('videos', 'id'), all('settings', 'key')]);
+      return { board, affiliates, tracks, ideas, videos, settings };
     },
     async insert(table, row) { return ok(await c.from(table).insert(row).select().single()); },
     async update(table, ids, patch) {
@@ -26,6 +26,7 @@ export function liveDb() {
     },
     async remove(table, id) { if (!ok(await c.from(table).delete().eq('id', id).select('id')).length) throw new Error('Nothing was deleted. Refresh and try again.'); },
     async setIdea(p) { return ok(await c.rpc('set_idea', p)); },
+    async logOther(p) { return ok(await c.rpc('log_other_video', p)); },
     async markStep(p) { ok(await c.rpc('mark_step', p)); },
     async undo(id) { ok(await c.rpc('undo', { p_activity: id })); },
     async activity() { return ok(await c.from('activity').select('*').neq('actor', 'import').order('id', { ascending: false }).limit(300)); },
