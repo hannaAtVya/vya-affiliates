@@ -1,0 +1,48 @@
+// In-memory stand-in for the database, with made-up people. Only ever loaded on localhost with ?demo
+import { addDays, beirutToday } from '../js/logic.js';
+const day = beirutToday(), D = n => addDays(day, n), clone = x => JSON.parse(JSON.stringify(x));
+function sample() {
+  const people = [['Maya Example', 'Anti-Aging', -30, -5, 1], ['Rana Sample', 'Hair', -16, null, 1], ['Nour Test', 'Anti-Aging', -12, null, 0], ['Karim Demo', 'Hair', -20, -2, 1], ['Yara Placeholder', 'Anti-Aging', -14, null, 1], ['Sami Pause', 'Hair', -40, null, 0]];
+  const s = { affiliates: [], tracks: [], ideas: [], videos: [], ads: [{ id: 1, product: 'Hair', ad: 'Sample hair ad', what_it_is: 'Creator video', market: 'Lebanon', spend: 1240, purchases: 31, roas: 3.1, ctr: 1.4, add_to_carts: 60, ran: 'Nov', status: 'Live', verdict: 'Winner', link: 'https://example.com/ad' }], settings: [
+    ['cadence_days', 'Video every (days)', '14'], ['first_video_days', 'First video due after kit (days)', '14'], ['due_soon_days', 'Due soon (days before)', '3'], ['remind_before_days', 'First reminder (days before)', '3'], ['remind_after_days', 'Last reminder (days after)', '3'],
+    ['message_template', 'Message template', 'Hi {name}\n\nYour idea ({product}):\n\n{idea}\n\nYour code: {code}\nPlease post by {due}.\nUpload: {folder}'], ['reminder_template', 'Reminder message', 'Hi {name}, a reminder about your {product} video, planned for {due}.']].map(([key, label, value]) => ({ key, label, value, notes: null })) };
+  people.forEach(([name, product, kit, last, sent], k) => {
+    const id = k + 1; s.affiliates.push({ id, name, instagram: k === 2 ? null : 'https://www.instagram.com/example/', whatsapp: k === 3 ? null : `+96170000${100 + k}`, code: k === 1 ? null : name.split(' ')[0].toUpperCase(), kind: k === 4 ? 'customer' : 'ambassador', kind_note: null, drive_folder: 'https://drive.google.com/drive/folders/example', partnership_ok: null, notes: null, archived: false });
+    s.tracks.push({ id, affiliate_id: id, product, kit_order: `#${1000 + k}`, kit_date: D(kit), contacted: true, contacted_on: D(kit), active: k !== 5, due_override: null, snooze_until: null, last_reminded_on: null, notes: 'Sample note' });
+    if (k !== 4) s.ideas.push({ id, track_id: id, state: 'open', script: `Open on your result, then your 5-minute routine. «جرّبوها مع الكود» (${name})`, summary: null, angle: 'routine', given_on: D(-3), sent: !!sent, sent_on: sent ? D(-2) : null, sent_by: sent ? 'claude' : null, confirm_note: k === 1 ? 'A new file in the Drive folder could be this video.' : null, confirm_step: k === 1 ? 'uploaded' : null, confirm_proof: k === 1 ? 'https://drive.google.com/file/d/example/view' : null, confirm_on: k === 1 ? D(-1) : null });
+    if (last) { s.ideas.push({ id: 100 + id, track_id: id, state: 'done', summary: 'First use reel', given_on: D(last - 10), posted: true, posted_on: D(last), posted_by: 'sheet', posted_proof: 'https://www.instagram.com/p/example/' }); s.videos.push({ id, affiliate_id: id, products: [product], idea_id: 100 + id, video_date: D(last), where_posted: 'Instagram', instagram_url: 'https://www.instagram.com/p/example/', results: '<b>not bold</b> Good hook', counts_for_cycle: true }); }
+  }); return s;
+}
+export async function demoDb() {
+  let s = sample(), next = 1000, log = [], signedIn = true, hear = () => {};
+  if (new URLSearchParams(location.search).get('demo') === 'local') s = await (await fetch('local/data.json')).json(); // private preview, never in the repo
+  const num = k => +s.settings.find(x => x.key === k).value, key = t => t === 'settings' ? 'key' : 'id', find = (t, id) => s[t].find(x => x[key(t)] === id);
+  const note = (table_name, row_id, action, old, now) => log.unshift({ id: ++next, at: new Date().toISOString(), actor: 'you', table_name, row_id: String(row_id), action, old, new: now, undone: false });
+  const ins = (t, r) => { const n = { id: ++next, ...(t === 'tracks' ? { active: true } : t === 'affiliates' ? { archived: false } : {}), ...r }; s[t].push(n); note(t, n.id, 'insert', null, clone(n)); return n; };
+  const upd = (t, id, p) => { const r = find(t, id), o = clone(r); Object.assign(r, p); note(t, id, 'update', o, clone(r)); };
+  const board = () => s.tracks.flatMap(t => {
+    const a = s.affiliates.find(x => x.id === t.affiliate_id); if (a.archived) return [];
+    const last = s.videos.filter(v => v.affiliate_id === a.id && v.products.includes(t.product) && v.counts_for_cycle).map(v => v.video_date).sort().pop() || null, i = s.ideas.find(x => x.track_id === t.id && x.state === 'open') || {};
+    const nd = t.due_override || (last ? addDays(last, num('cadence_days')) : t.kit_date ? addDays(t.kit_date, num('first_video_days')) : null), left = nd ? Math.round((Date.parse(nd) - Date.parse(day)) / 864e5) : null;
+    const status = !t.active ? 'On hold' : !nd ? 'No date' : left < 0 ? 'Overdue' : left <= num('due_soon_days') ? 'Due soon' : 'On track';
+    const stage = nd && [addDays(nd, num('remind_after_days')), nd, addDays(nd, -num('remind_before_days'))].find(x => day >= x);
+    return [{ ...a, ...t, track_id: t.id, affiliate_id: a.id, last_video: last, next_due: nd, days_left: left, status, today: day, idea_id: i.id ?? null, script: i.script, summary: i.summary, reference_url: i.reference_url, angle: i.angle, sent: !!i.sent, uploaded: !!i.uploaded, posted: !!i.posted, confirm_note: i.confirm_note ?? null,
+      remind_today: !!(t.active && i.sent && !i.uploaded && !i.posted && stage && (!t.last_reminded_on || t.last_reminded_on < stage) && (!t.snooze_until || t.snooze_until <= day)),
+      tags: [!i.id ? 'Needs idea' : !i.sent ? 'Idea not sent' : 'Waiting for video', status !== 'On track' && status, i.confirm_note && 'Please confirm', (!a.instagram || !a.whatsapp || !a.code) && 'Missing info'].filter(Boolean) }];
+  });
+  return {
+    user: async () => signedIn ? { id: 'demo' } : null, onAuth: f => { hear = f; }, signIn: async () => {}, signOut: async () => { signedIn = false; hear('SIGNED_OUT'); },
+    load: async () => clone({ ...s, board: board() }), activity: async () => clone(log),
+    insert: async (t, r) => clone(ins(t, r)), update: async (t, ids, p) => { for (const id of [].concat(ids)) upd(t, id, p); },
+    remove: async (t, id) => { note(t, id, 'delete', clone(find(t, id)), null); s[t] = s[t].filter(x => x.id !== id); },
+    setIdea: async p => { const o = s.ideas.find(i => i.track_id === p.p_track && i.state === 'open'); if (o) upd('ideas', o.id, { state: 'replaced' }); ins('ideas', { track_id: p.p_track, state: 'open', script: p.p_script, summary: p.p_summary, angle: p.p_angle, campaign: p.p_campaign, reference_url: p.p_url, given_on: day }); },
+    markStep: async ({ p_idea, p_step: k, p_done = true, p_on, p_proof }) => {
+      const i = find('ideas', p_idea), t = find('tracks', i.track_id), film = k === 'uploaded' || k === 'posted', url = k === 'posted' ? 'instagram_url' : 'drive_url';
+      upd('ideas', p_idea, { [k]: p_done, [k + '_on']: p_done ? p_on || day : null, [k + '_by']: p_done ? 'you' : null, [k + '_proof']: p_done ? p_proof || null : null, confirm_note: null });
+      const v = s.videos.find(v => v.idea_id === p_idea); if (!film) return;
+      if (p_done) { if (v) upd('videos', v.id, { [url]: p_proof }); else ins('videos', { affiliate_id: t.affiliate_id, products: [t.product], idea_id: p_idea, video_date: p_on || day, where_posted: k === 'posted' ? 'Instagram' : 'Drive', [url]: p_proof, counts_for_cycle: true }); if (i.state === 'open') upd('ideas', p_idea, { state: 'done' }); }
+      else if (!i.uploaded && !i.posted) { if (v) s.videos = s.videos.filter(x => x !== v); upd('ideas', p_idea, { state: 'open' }); }
+    },
+    undo: async id => { const e = log.find(x => x.id === id), k = e.table_name; if (e.action === 'insert') s[k] = s[k].filter(x => String(x[key(k)]) !== e.row_id); else if (e.action === 'delete') s[k].push(e.old); else Object.assign(s[k].find(x => String(x[key(k)]) === e.row_id), e.old); e.undone = true; },
+  };
+}

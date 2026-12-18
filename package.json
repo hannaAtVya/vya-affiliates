@@ -1,0 +1,3 @@
+{ "name": "vya-affiliates", "private": true, "type": "module",
+  "scripts": { "test": "node --test tests/logic.test.mjs", "e2e": "node --test tests/app.e2e.mjs", "serve": "node tests/serve.mjs" },
+  "devDependencies": { "playwright-core": "1.56.1" } }

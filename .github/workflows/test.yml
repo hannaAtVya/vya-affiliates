@@ -1,0 +1,15 @@
+name: Tests
+on: [push]
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm test
+      - run: npm run e2e
+      - name: No private data in the code
+        run: "! git grep -nIE 'sb_secret_|service_role|@gmail\\.com|@vyaskin\\.com|\\+961 ?(3|7[0-9]|81) ?[1-9]' -- . ':!vendor' ':!.github' ':!tests'"
