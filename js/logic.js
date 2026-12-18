@@ -49,10 +49,27 @@ export const normalizePhone = v => {
   return /^\+\d{7,15}$/.test(s) ? s : undefined; // undefined = not a valid number
 };
 
+/** "Skin" is the everyday name; the database and the messages keep "Anti-Aging" */
+export const kitName = p => p === 'Anti-Aging' ? 'Skin' : p;
+
+const count = (s, re) => (s.match(re) || []).length;
+export const isArabic = s => count(s, /[\u0621-\u064A]/g) > count(s, /[a-z]/gi);
+/** Ideas as lines. Older ideas are one paragraph with Arabic sentences inside: each «Arabic sentence» gets its own line. */
+export function ideaLines(text) {
+  const s = String(text ?? '').replace(/\r/g, '').trim(); if (!s) return [];
+  const lines = s.includes('\n') ? s.split('\n') : s.split(/(«[^»]*[\u0621-\u064A][^»]*»)/).map(x => x.startsWith('«') ? x : x.replace(/^[\s,.;:]+/, ''));
+  return lines.map(x => x.trim()).filter((x, i, all) => x || (s.includes('\n') && all[i - 1])).map(x => {
+    const head = /^\*([^*]+)\*$/.exec(x), rtl = isArabic(x);
+    return { text: head ? head[1] : x, kind: head ? 'head' : !x ? 'gap' : /^[«"“].*[»"”]$/.test(x) ? 'say' : 'line', rtl };
+  });
+}
+/** The same lines for WhatsApp: *bold* titles, and a hidden mark so Arabic lines always read from the right */
+export const ideaText = text => ideaLines(text).map(l => l.kind === 'head' ? `*${l.text}*` : (l.rtl ? '\u200F' : '') + l.text).join('\n');
+
 export function fillTemplate(tpl, r) {
   const v = {
     name: (r.name || '').split(/\s+/)[0], product: r.product === 'Hair' ? 'Hair kit' : 'Anti-Aging kit',
-    idea: r.script || r.summary || r.reference_url || '', code: r.code || 'coming soon',
+    idea: ideaText(r.script || r.summary) || r.reference_url || '', code: r.code || 'coming soon',
     due: longDate(r.next_due), folder: r.drive_folder || '(link coming soon)',
   };
   return String(tpl || '').replace(/\{(name|product|idea|code|due|folder)\}/g, (_, k) => v[k]);
@@ -64,7 +81,7 @@ export const matches = (q, ...fields) => { const hay = fold(fields.join(' ')); r
 
 export function filterBoard(rows, { q = '', tags = [], product = '', sort = 'due' } = {}) {
   const out = rows.filter(r => (!product || r.product === product) && tags.every(t => r.tags.includes(t)) &&
-    matches(q, r.name, r.product, r.instagram, r.whatsapp, r.code, r.angle, r.script, r.summary, r.status));
+    matches(q, r.name, r.product, kitName(r.product), r.instagram, r.whatsapp, r.code, r.angle, r.script, r.summary, r.status));
   const by = {
     due: (a, b) => (b.active - a.active) || (a.next_due || '9999').localeCompare(b.next_due || '9999') || a.name.localeCompare(b.name),
     name: (a, b) => a.name.localeCompare(b.name) || a.product.localeCompare(b.product),
@@ -94,9 +111,22 @@ export function describeChange(a) {
   return `${what} changed: ${keys.map(k => k.replace(/_/g, ' ')).join(', ')}`;
 }
 
-/** One entry per person for the timeline: earliest due first, people fully on hold last */
-export function timelineRows(board) {
-  const by = new Map(); for (const r of board) by.set(r.affiliate_id, [...(by.get(r.affiliate_id) || []), r]);
-  const key = r => (r.active ? '0' : '1') + (r.next_due || '9999');
-  return [...by.values()].map(rows => { rows.sort((a, b) => key(a).localeCompare(key(b))); return { name: rows[0].name, rows }; }).sort((a, b) => key(a.rows[0]).localeCompare(key(b.rows[0])) || a.name.localeCompare(b.name));
+/** Timeline groups. By due date or name: one entry per person. By kit: one group per kit, each by due date. On hold last. */
+export function timelineGroups(board, { product = '', sort = 'due' } = {}) {
+  const key = r => (r.active ? '0' : '1') + (r.next_due || '9999'), rows = board.filter(r => !product || r.product === product);
+  const people = list => {
+    const by = new Map(); for (const r of list) by.set(r.affiliate_id, [...(by.get(r.affiliate_id) || []), r]);
+    return [...by.values()].map(g => ({ name: g[0].name, rows: g.sort((a, b) => key(a).localeCompare(key(b))) }))
+      .sort((a, b) => (sort === 'name' ? 0 : key(a.rows[0]).localeCompare(key(b.rows[0]))) || a.name.localeCompare(b.name));
+  };
+  if (sort !== 'skin' && sort !== 'hair') return rows.length ? [{ title: '', people: people(rows) }] : [];
+  return (sort === 'skin' ? ['Anti-Aging', 'Hair'] : ['Hair', 'Anti-Aging']).map(p => ({ title: kitName(p), people: people(rows.filter(r => r.product === p)) })).filter(g => g.people.length);
+}
+/** Days shown: 6 weeks back and 3 ahead, or back to the kit and first video (at most half a year) when `since` is older */
+export function timeWindow(today, since) {
+  const floor = addDays(today, -182), want = !since || since < floor ? (since ? floor : addDays(today, -42)) : since;
+  const weeks = Math.max(6, Math.ceil((Date.parse(today) - Date.parse(want)) / 6048e5)), step = weeks > 12 ? 4 : weeks > 6 ? 2 : 1;
+  const from = addDays(today, -7 * weeks), span = 7 * weeks + 21, ticks = [];
+  for (let d = -Math.floor(weeks / step) * step; d <= 3; d += step) ticks.push(addDays(today, 7 * d));
+  return { from, ticks, at: d => Math.min(99, Math.max(1, (Date.parse(d) - Date.parse(from)) / 864e5 / span * 100)) };
 }

@@ -36,5 +36,22 @@ test('kits: tags for finished kits, filter, and a new kit clears the tag', async
   await go('#/affiliates'); await p.locator('.chip', { hasText: 'Kit finished' }).click(); assert.equal(await p.locator('tbody tr').count(), 1); await p.locator('tbody tr', { hasText: 'Maya Example' }).waitFor(); await btn('Clear filters').click(); await p.locator('.chip', { hasText: 'Kit likely finished' }).click(); await p.locator('tbody tr', { hasText: 'Rana Sample' }).waitFor(); await btn('Clear filters').click();
   await go('#/a/1'); await has('1 kit, 3 of 3 treatments seen, 0 left'); await btn('Edit plan').click(); await p.locator('#f-kits').fill('-1'); await btn('Save').click(); await has('whole number'); await p.locator('#f-kits').fill('2'); await btn('Save').click(); await closed(); await has('2 kits, 3 of 6 treatments seen, 3 left'); assert.equal(await p.locator('section').getByText('Kit finished').count(), 0); await has('Plan changed: kits');
 });
+test('profile: one timeline for Skin and one for Hair, also with only one kit', async () => {
+  await go('#/a/4'); const t = card('Timelines'); await t.getByText('No Skin kit yet.').waitFor(); assert.equal(await t.locator('.tl.big').count(), 1);
+  await btn('Add Skin plan').click(); await btn('Save').click(); await closed(); await t.getByRole('heading', { name: 'Skin' }).waitFor(); assert.equal(await t.locator('.tl.big').count(), 2); assert.equal(await t.getByText('No Skin kit yet.').count(), 0);
+  const [skin, hair] = [t.locator('.line').nth(0), t.locator('.line').nth(1)]; await skin.getByText('none yet').waitFor(); assert.equal(await skin.locator('circle').count(), 0); assert.equal(await hair.locator('circle').count(), 2); assert.equal(await skin.locator('.kit').count(), 1);
+});
+test('timeline tab: sort and filter by kit', async () => {
+  await go('#/timeline'); const names = () => p.locator('.trow .name').allTextContents(), all = (await names()).length; assert.equal(all, (await p.locator('.trow:not(.thead)').count()));
+  await p.locator('#to').selectOption('skin'); assert.match((await p.locator('.group').allTextContents()).join(), /^Skin \d+,Hair \d+$/); await p.locator('#to').selectOption('hair'); assert.match((await p.locator('.group').allTextContents()).join(), /^Hair \d+,Skin \d+$/); assert.equal((await names()).length, all);
+  await p.locator('#tk').selectOption('Hair'); assert.equal(await p.locator('.group').count(), 1); assert.equal(await p.locator('.trow:not(.thead)', { hasText: 'Skin' }).count(), 0); await p.locator('#tk').selectOption(''); await p.locator('#to').selectOption('due'); assert.equal(await p.locator('.group').count(), 0); assert.equal((await names()).length, all);
+});
+test('ideas: Arabic on its own line from the right, the same in the WhatsApp message', async () => {
+  await go('#/a/4'); await card('Skin').getByRole('button', { name: 'Add idea' }).click(); await p.locator('#f-script').fill('*1. Start (first 2 seconds)*\nBare skin in daylight. Say:\n«session 2، 5 دقايق كل أسبوعين»\n\n*Keep in mind*\n- <b>No price</b>'); await btn('Save').click(); await closed();
+  const box = card('Skin').locator('.idea'); assert.deepEqual(await box.locator('h4').allTextContents(), ['1. Start (first 2 seconds)', 'Keep in mind']); assert.equal(await box.locator('.say').getAttribute('dir'), 'rtl'); await box.getByText('- <b>No price</b>').waitFor();
+  await btn('Edit profile').click(); await p.locator('#f-whatsapp').fill('70 000 103'); await btn('Save').click(); await closed(); await card('Skin').getByRole('button', { name: 'WhatsApp' }).click();
+  const text = new URL((await p.evaluate(() => window.opened)).pop()).searchParams.get('text'); assert.ok(text.includes('*1. Start (first 2 seconds)*\nBare skin in daylight. Say:\n\u200F«session 2، 5 دقايق كل أسبوعين»\n\n*Keep in mind*'), text);
+});
+test('the new pages fit a phone', async () => { for (const w of [360, 768]) { await p.setViewportSize({ width: w, height: 800 }); for (const h of ['a/4', 'timeline']) { await go('#/' + h); if (h === 'timeline') await p.locator('#to').selectOption('skin'); await p.waitForTimeout(40); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${h} at ${w}`); } } await p.setViewportSize({ width: 1300, height: 900 }); });
 test('sign out shows the sign-in page', async () => { await go('#/settings'); await btn('Sign out').click(); await btn('Email me a sign-in link').waitFor(); assert.equal(await p.locator('#side').isVisible(), false); });
 test('no errors in the console', () => assert.deepEqual(errors, []));

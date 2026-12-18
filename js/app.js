@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s), main = $('#main'), dlg = $('#dlg');
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 let db, S = null, tab = 'today', arg = '', log = null;
 const picked = new Set();
-const F = { q: '', tags: [], product: '', sort: 'due' }, Q = { ideas: '', videos: '', timeline: '', state: '' };
+const F = { q: '', tags: [], product: '', sort: 'due' }, Q = { ideas: '', videos: '', timeline: '', state: '', kit: '', order: 'due' };
 
 /* ---------- small helpers ---------- */
 const I = {
@@ -24,7 +24,8 @@ const tag = t => `<span class="tag ${COLOR[t] || ''}">${esc(t)}</span>`;
 const a = (url, text, cls = '') => { const u = L.safeUrl(url); return u ? `<a${cls ? ` class="${cls}"` : ''} href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : ''; };
 const opt = (list, cur) => list.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
 const today = () => S?.board[0]?.today || L.beirutToday();
-const PRODUCTS = [['Anti-Aging', 'Anti-Aging'], ['Hair', 'Hair']];
+const PRODUCTS = [['Anti-Aging', 'Skin'], ['Hair', 'Hair']], kit = L.kitName;
+const ideaHtml = text => `<div class="idea">${L.ideaLines(text).map(l => l.kind === 'gap' ? '' : l.kind === 'head' ? `<h4 dir="auto">${esc(l.text)}</h4>` : `<p${l.kind === 'say' ? ' class="say"' : ''} dir="${l.rtl ? 'rtl' : 'ltr'}"${l.rtl ? ' lang="ar"' : ''}>${esc(l.text)}</p>`).join('')}</div>`;
 
 let timer;
 function toast(text, label, fn) {
@@ -82,10 +83,10 @@ const steps = i => `<div class="steps">${L.STEPS.map(([k, label]) => `<button cl
 
 function trackCard(t) {
   const r = row(t.id), i = S.ideas.find(x => x.track_id === t.id && x.state === 'open');
-  return `<section class="card"><div class="row between"><h2>${t.product}</h2><div class="row">${r ? tag(r.status) : ''}<button data-do="edittrack" data-t="${t.id}">Edit plan</button></div></div>
+  return `<section class="card"><div class="row between"><h2>${kit(t.product)}</h2><div class="row">${r ? tag(r.status) : ''}<button data-do="edittrack" data-t="${t.id}">Edit plan</button></div></div>
   ${r ? `<p>Next video: ${due(r)}${r.last_video ? `. Last video: ${fmtDate(r.last_video)}` : ''}${r.snooze_until ? `. No reminders before ${fmtDate(r.snooze_until)}` : ''}</p><p>${L.kitText(r)} ${r.tags.filter(x => x.startsWith('Kit ')).map(tag).join('')}</p>` : ''}
   ${i?.confirm_note ? `<div class="warn row between"><span>${esc(i.confirm_note)}</span><span class="row">${confirmButtons(t.id)}</span></div>` : ''}
-  ${i ? `${steps(i)}<div class="box"><div class="row between"><h3>${i.moved_on ? 'Future idea' : 'Current idea'}</h3><span class="small soft">${fmtDate(i.given_on)}</span></div>${i.moved_on ? `<p class="small soft">For the next video. Moved on ${fmtDate(i.moved_on)}.</p>` : ''}${i.angle ? `<p class="small soft">Angle: ${esc(i.angle)}</p>` : ''}<p class="text" dir="auto">${esc(i.script || i.summary)}</p>${i.reference_url ? `<p>${a(i.reference_url, 'Example video')}</p>` : ''}</div>
+  ${i ? `${steps(i)}<div class="box"><div class="row between"><h3>${i.moved_on ? 'Future idea' : 'Current idea'}</h3><span class="small soft">${fmtDate(i.given_on)}</span></div>${i.moved_on ? `<p class="small soft">For the next video. Moved on ${fmtDate(i.moved_on)}.</p>` : ''}${i.angle ? `<p class="small soft">Angle: ${esc(i.angle)}</p>` : ''}${ideaHtml(i.script || i.summary)}${i.reference_url ? `<p>${a(i.reference_url, 'Example video')}</p>` : ''}</div>
   <div class="row">${r ? sendButtons(r) : ''}<button data-do="editidea" data-i="${i.id}">Edit idea</button><button data-do="newidea" data-t="${t.id}">New idea</button>${i.uploaded || i.posted ? '' : `<button data-do="other" data-t="${t.id}">They filmed something else</button>`}</div>`
     : `<div class="box row between"><span>No idea is waiting.</span><button class="primary" data-do="newidea" data-t="${t.id}">Add idea</button></div>`}
   <details><summary>Kit and notes</summary><dl><dt>Kit order</dt><dd>${esc(t.kit_order || 'None')}</dd><dt>Kit sent</dt><dd>${fmtDate(t.kit_date) || 'No date'}</dd><dt>Last treatment seen</dt><dd>${fmtDate(t.treatments_on) || 'None'}</dd><dt>Contacted</dt><dd>${t.contacted ? fmtDate(t.contacted_on) || 'Yes' : 'No'}</dd></dl><p class="text box" dir="auto">${esc(t.notes || 'No notes.')}</p></details></section>`;
@@ -93,13 +94,35 @@ function trackCard(t) {
 const STATE = { open: 'Current', done: 'Filmed', replaced: 'Replaced', suggested: 'Future idea' };
 function ideaItem(i, x) {
   const t = trk(i.track_id), links = [a(i.posted_proof, 'Posted video'), a(i.uploaded_proof, 'Drive video'), a(i.reference_url, 'Example video')].filter(Boolean).join(' · ');
-  return `<div class="hist"><div class="row between"><div>${x ? `<a class="name" href="#/a/${x.id}">${esc(x.name)}</a> ` : ''}<span class="soft">${t.product}, ${fmtDate(i.given_on)}</span> ${tag(i.state === 'open' && i.moved_on ? STATE.suggested : STATE[i.state])}</div><button class="link" data-do="editidea" data-i="${i.id}">Edit</button></div>
-  <p class="text" dir="auto">${esc(i.script || i.summary)}</p>${i.angle ? `<p class="small soft">Angle: ${esc(i.angle)}</p>` : ''}${links ? `<p class="small">${links}</p>` : ''}${i.original_idea ? `<details><summary>Idea originally given</summary><p class="text" dir="auto">${esc(i.original_idea)}</p></details>` : ''}${i.state === 'done' && !x ? steps(i) : ''}</div>`;
+  return `<div class="hist"><div class="row between"><div>${x ? `<a class="name" href="#/a/${x.id}">${esc(x.name)}</a> ` : ''}<span class="soft">${kit(t.product)}, ${fmtDate(i.given_on)}</span> ${tag(i.state === 'open' && i.moved_on ? STATE.suggested : STATE[i.state])}</div><button class="link" data-do="editidea" data-i="${i.id}">Edit</button></div>
+  ${ideaHtml(i.script || i.summary)}${i.angle ? `<p class="small soft">Angle: ${esc(i.angle)}</p>` : ''}${links ? `<p class="small">${links}</p>` : ''}${i.original_idea ? `<details><summary>Idea originally given</summary>${ideaHtml(i.original_idea)}</details>` : ''}${i.state === 'done' && !x ? steps(i) : ''}</div>`;
 }
 function videoItem(v, x) {
   const more = [['What they filmed', v.description], ['Idea given', v.idea_given], ['Matches the idea', v.matches_idea], ['How it was checked', v.how_checked], ['Results', v.results]].filter(p => p[1]);
   const facts = [a(v.instagram_url, 'Instagram'), a(v.tiktok_url, 'TikTok'), a(v.drive_url, 'Drive'), v.ad_name ? `Ad: ${esc(v.ad_name)}` : '', v.rating ? `Quality ${v.rating} of 5` : '', v.counts_for_cycle ? '' : 'Not counted for the due date'].filter(Boolean).join(' · ');
-  return `<div class="hist"><div class="row between"><div>${x ? `<a class="name" href="#/a/${x.id}">${esc(x.name)}</a> ` : ''}<b>${fmtDate(v.video_date, { day: 'numeric', month: 'short', year: 'numeric' })}</b> <span class="soft">${esc([v.products.join(' + '), v.where_posted].filter(Boolean).join(', '))}</span></div><button class="link" data-do="editvideo" data-i="${v.id}">Edit</button></div><p class="small">${facts}</p>${more.length ? `<details><summary>Details and results</summary>${more.map(([k, t]) => `<p class="small soft">${k}</p><p class="text" dir="auto">${esc(t)}</p>`).join('')}</details>` : ''}</div>`;
+  return `<div class="hist"><div class="row between"><div>${x ? `<a class="name" href="#/a/${x.id}">${esc(x.name)}</a> ` : ''}<b>${fmtDate(v.video_date, { day: 'numeric', month: 'short', year: 'numeric' })}</b> <span class="soft">${esc([v.products.map(kit).join(' + '), v.where_posted].filter(Boolean).join(', '))}</span></div><button class="link" data-do="editvideo" data-i="${v.id}">Edit</button></div><p class="small">${facts}</p>${more.length ? `<details><summary>Details and results</summary>${more.map(([k, t]) => `<p class="small soft">${k}</p><p class="text" dir="auto">${esc(t)}</p>`).join('')}</details>` : ''}</div>`;
+}
+/* ---------- timelines ---------- */
+const ago = d => { const n = Math.round((Date.parse(today()) - Date.parse(d)) / 864e5); return n <= 0 ? 'today' : n === 1 ? '1 day ago' : `${n} days ago`; };
+const LEGEND = `<div class="legend small soft"><span><i class="k ig"></i>Posted</span><span><i class="k dr"></i>Drive only</span><span><i class="k kit"></i>Kit sent</span><span><i class="k due"></i>Due date</span><span><i class="k late"></i>Late</span></div>`;
+const label = (x, y, text, cls = '', side) => `<text x="${x.toFixed(2)}%" y="${y}" text-anchor="${side || (x < 7 ? 'start' : x > 93 ? 'end' : 'middle')}"${cls ? ` class="${cls}"` : ''}>${text}</text>`;
+const axis = w => `<svg class="tl axis" aria-hidden="true">${w.ticks.filter((_, i) => (i - w.ticks.indexOf(today())) % (w.ticks.length > 8 ? 2 : 1) === 0).map(d => label(w.at(d), 15, d === today() ? 'Today' : fmtDate(d), d === today() ? 't' : '')).join('')}</svg>`;
+function chart(r, w, big) {
+  const x = d => `${w.at(d).toFixed(2)}%`, now = x(today()), late = r.active && r.days_left < 0, start = r.last_video || r.kit_date, tone = late ? 'late' : r.status === 'Due soon' ? 'soon' : 'due';
+  const vids = S.videos.filter(v => v.affiliate_id === r.affiliate_id && v.products.includes(r.product) && v.video_date >= w.from).sort((p, q) => p.video_date.localeCompare(q.video_date));
+  let edge = -99; const dates = big ? vids.map(v => { const at = w.at(v.video_date); if (at - edge < 14) return ''; edge = at; return label(at, 13, fmtDate(v.video_date)); }).join('') : '';
+  return `<svg class="tl${big ? ' big' : ''}" role="img" aria-label="${esc(r.name)} ${kit(r.product)}: last video ${fmtDate(r.last_video) || 'none yet'}, next due ${fmtDate(r.next_due) || 'no date'}">${w.ticks.map(d => `<line class="grid" x1="${x(d)}" x2="${x(d)}" y1="0" y2="100%"/>`).join('')}<line class="now" x1="${now}" x2="${now}" y1="0" y2="100%"/>
+  ${start && r.next_due ? `<line class="wait" x1="${x(start)}" x2="${x(r.next_due)}" y1="50%" y2="50%"/>` : ''}${late ? `<line class="over" x1="${x(r.next_due)}" x2="${now}" y1="50%" y2="50%"/>` : ''}${r.kit_date >= w.from ? `<svg class="kitbox" x="${x(r.kit_date)}" y="50%" overflow="visible"><rect class="kit" x="-5" y="-5" width="10" height="10" rx="2"><title>Kit sent ${fmtDate(r.kit_date)}</title></rect></svg>` : ''}
+  ${vids.map(v => `<circle class="${v.instagram_url || v.tiktok_url ? 'ig' : 'dr'}" cx="${x(v.video_date)}" cy="50%" r="6"><title>${fmtDate(v.video_date)}, ${esc(v.where_posted || 'video')}</title></circle>`).join('')}${r.next_due ? `<rect class="${tone}" x="${x(r.next_due)}" y="50%" width="4" height="20" rx="2" transform="translate(-2 -10)"><title>Due ${fmtDate(r.next_due)}</title></rect>` : ''}${dates}${big && r.next_due ? label(w.at(r.next_due), 65, `Due ${fmtDate(r.next_due)}`, tone, Math.abs(w.at(r.next_due) - w.at(today())) > 12 ? '' : r.days_left < 0 ? 'end' : 'start') : ''}</svg>`;
+}
+/** A profile always shows both kits, on the same dates, so they can be compared */
+function twoTimelines(id) {
+  const rows = S.board.filter(r => r.affiliate_id === id); if (!rows.length) return '';
+  const dates = [...rows.map(r => r.kit_date), ...S.videos.filter(v => v.affiliate_id === id).map(v => v.video_date)].filter(Boolean).sort(), w = L.timeWindow(today(), dates[0]);
+  return `<section class="card"><h2>Timelines</h2>${LEGEND}${PRODUCTS.map(([p, name]) => {
+    const r = rows.find(r => r.product === p);
+    return `<div class="line"><div class="row between"><h3>${name}</h3>${r ? tag(r.status) : ''}</div>${r ? `<p class="small">Last video: ${r.last_video ? `${fmtDate(r.last_video)}, ${ago(r.last_video)}` : 'none yet'}. Next due: ${r.active ? due(r) : 'on hold'}</p>${chart(r, w, true)}${axis(w)}` : `<p class="soft">No ${name} kit yet.</p>`}</div>`;
+  }).join('')}</section>`;
 }
 const search = (value, hint) => `<input id="q" type="search" autocomplete="off" aria-label="${hint}" placeholder="${hint}" value="${esc(value)}">`;
 
@@ -114,14 +137,14 @@ const pages = {
     };
     return `<div class="head"><div><h1>Today</h1><p class="soft">${L.longDate(today())}</p></div></div>
     <div class="kpis">${kpi('Overdue', 'Overdue', 'alert', 'red')}${kpi('Due soon', 'Due soon', 'clock', 'amber')}${kpi('Idea not sent', 'Ideas to send', 'send', 'violet')}${kpi('Waiting for video', 'Waiting for video', 'videos', 'teal')}</div>
-    ${groups.map(g => `<section class="card"><h2>${g.title} <span class="count">${g.rows.length}</span></h2><p class="soft small">${g.hint}</p>${g.rows.map(r => `<div class="item"><div><a class="name" href="#/a/${r.affiliate_id}">${esc(r.name)}</a> <span class="soft">${r.product}</span> ${r.status === 'On track' ? '' : tag(r.status)}<div class="small">${g.title === 'Please confirm' ? esc(r.confirm_note) : due(r)}</div></div><div class="row">${buttons[g.title](r)}</div></div>`).join('')}</section>`).join('') || '<p class="card empty">Nothing to do today.</p>'}`;
+    ${groups.map(g => `<section class="card"><h2>${g.title} <span class="count">${g.rows.length}</span></h2><p class="soft small">${g.hint}</p>${g.rows.map(r => `<div class="item"><div><a class="name" href="#/a/${r.affiliate_id}">${esc(r.name)}</a> <span class="soft">${kit(r.product)}</span> ${r.status === 'On track' ? '' : tag(r.status)}<div class="small">${g.title === 'Please confirm' ? esc(r.confirm_note) : due(r)}</div></div><div class="row">${buttons[g.title](r)}</div></div>`).join('')}</section>`).join('') || '<p class="card empty">Nothing to do today.</p>'}`;
   },
   affiliates() {
     const rows = L.filterBoard(S.board, F), n = L.countTags(S.board);
     return `<div class="head"><h1>Affiliates <span class="count">${S.affiliates.filter(x => !x.archived).length}</span></h1></div>
-    <div class="tools">${search(F.q, 'Search name, code, phone or idea')}<select id="fp" aria-label="Product">${opt([['', 'Both products'], ...PRODUCTS], F.product)}</select><select id="fs" aria-label="Sort">${opt([['due', 'Due date first'], ['name', 'Name A to Z'], ['last', 'Latest video first']], F.sort)}</select></div>
+    <div class="tools">${search(F.q, 'Search name, code, phone or idea')}<select id="fp" aria-label="Kit">${opt([['', 'Both kits'], ...PRODUCTS], F.product)}</select><select id="fs" aria-label="Sort">${opt([['due', 'Due date first'], ['name', 'Name A to Z'], ['last', 'Latest video first']], F.sort)}</select></div>
     <div class="chips">${L.TAGS.filter(t => n[t] || F.tags.includes(t)).map(t => `<button class="chip" data-do="tag" data-v="${t}" aria-pressed="${F.tags.includes(t)}">${t} ${n[t]}</button>`).join('')}${F.q || F.tags.length || F.product ? '<button class="link" data-do="clear">Clear filters</button>' : ''}</div>
-    ${rows.length ? `<div class="card scroll stack"><table><thead><tr><th><input type="checkbox" id="pickall" aria-label="Select all shown"${rows.every(r => picked.has(r.track_id)) ? ' checked' : ''}></th><th>Affiliate</th><th>Next video</th><th>Progress</th><th>Last video</th><th>Tags</th></tr></thead><tbody>${rows.map(r => `<tr class="go" data-a="${r.affiliate_id}"><td><input type="checkbox" id="pick-${r.track_id}" data-pick="${r.track_id}" aria-label="Select ${esc(r.name)} ${r.product}"${picked.has(r.track_id) ? ' checked' : ''}></td><td><a class="name" href="#/a/${r.affiliate_id}">${esc(r.name)}</a><div class="soft small">${r.product}${r.kind === 'customer' ? ', customer' : ''}</div></td><td>${due(r)}</td><td class="full">${progress(r)}</td><td class="hide">${fmtDate(r.last_video) || '<span class="soft">None yet</span>'}</td><td class="full"><div class="row">${r.tags.map(tag).join('') || tag('On track')}</div></td></tr>`).join('')}</tbody></table></div>` : '<p class="card empty">No affiliate matches this search.</p>'}
+    ${rows.length ? `<div class="card scroll stack"><table><thead><tr><th><input type="checkbox" id="pickall" aria-label="Select all shown"${rows.every(r => picked.has(r.track_id)) ? ' checked' : ''}></th><th>Affiliate</th><th>Next video</th><th>Progress</th><th>Last video</th><th>Tags</th></tr></thead><tbody>${rows.map(r => `<tr class="go" data-a="${r.affiliate_id}"><td><input type="checkbox" id="pick-${r.track_id}" data-pick="${r.track_id}" aria-label="Select ${esc(r.name)} ${kit(r.product)}"${picked.has(r.track_id) ? ' checked' : ''}></td><td><a class="name" href="#/a/${r.affiliate_id}">${esc(r.name)}</a><div class="soft small">${kit(r.product)}${r.kind === 'customer' ? ', customer' : ''}</div></td><td>${due(r)}</td><td class="full">${progress(r)}</td><td class="hide">${fmtDate(r.last_video) || '<span class="soft">None yet</span>'}</td><td class="full"><div class="row">${r.tags.map(tag).join('') || tag('On track')}</div></td></tr>`).join('')}</tbody></table></div>` : '<p class="card empty">No affiliate matches this search.</p>'}
     ${picked.size ? `<div class="bulk"><b>${picked.size} selected</b><button data-do="bulk" data-v="sent">Mark idea sent</button><button data-do="bulk" data-v="due">Set due date</button><button data-do="bulk" data-v="snooze">Remind later</button><button data-do="bulk" data-v="hold">Put on hold</button><button data-do="bulk" data-v="active">Make active</button><button class="link" data-do="unpick">Clear selection</button></div>` : ''}`;
   },
   a() {
@@ -131,33 +154,26 @@ const pages = {
     const free = PRODUCTS.map(p => p[0]).filter(p => !ts.some(t => t.product === p)), val = v => v ? esc(v) : '<span class="soft">Not filled in</span>';
     return `<p class="small"><a href="#/affiliates">All affiliates</a></p><div class="head"><h1>${esc(x.name)}</h1><div class="row">${a(L.instagramUrl(x.instagram), 'Instagram', 'btn')}${a(L.tiktokUrl(x.tiktok), 'TikTok', 'btn')}${a(L.whatsappUrl(x.whatsapp), 'WhatsApp', 'btn')}${a(x.drive_folder, 'Drive folder', 'btn')}<button data-do="editaff">Edit profile</button></div></div>
     <section class="card two"><dl><dt>WhatsApp</dt><dd>${val(x.whatsapp)}</dd><dt>Instagram</dt><dd>${val(x.instagram)}</dd><dt>TikTok</dt><dd>${val(x.tiktok)}</dd><dt>Code</dt><dd>${val(x.code)}</dd></dl><dl><dt>Type</dt><dd>${x.kind === 'customer' ? 'Customer affiliate' : 'Ambassador'}</dd><dt>Partnership ads</dt><dd>${x.partnership_ok == null ? val() : x.partnership_ok ? 'Allowed' : 'Not allowed'}</dd><dt>Notes</dt><dd class="text" dir="auto">${esc(x.notes || 'None')}</dd></dl>${x.kind_note ? `<p class="small soft">${esc(x.kind_note)}</p>` : ''}</section>
-    ${ts.map(trackCard).join('')}${free.length ? `<p class="row">${free.map(p => `<button data-do="addtrack" data-v="${p}">Add ${p} plan</button>`).join('')}</p><br>` : ''}
+    ${twoTimelines(x.id)}${ts.map(trackCard).join('')}${free.length ? `<p class="row">${free.map(p => `<button data-do="addtrack" data-v="${p}">Add ${kit(p)} plan</button>`).join('')}</p><br>` : ''}
     <section class="card"><div class="row between"><h2>Videos <span class="count">${vids.length}</span></h2><button data-do="addvideo">Add video</button></div>${vids.map(v => videoItem(v)).join('') || '<p class="soft">No video yet.</p>'}</section>
     <section class="card"><h2>Earlier ideas <span class="count">${past.length}</span></h2>${past.map(i => ideaItem(i)).join('') || '<p class="soft">None yet.</p>'}</section>
     <section class="card"><h2>History</h2><div id="log"><p class="soft">Loading…</p></div></section>`;
   },
   ideas() {
-    const list = S.ideas.map(i => [i, aff(trk(i.track_id)?.affiliate_id)]).filter(([i, x]) => x && (!Q.state || i.state === Q.state) && L.matches(Q.ideas, x.name, trk(i.track_id).product, i.script, i.summary, i.angle, i.campaign, i.original_idea)).sort(([p], [q]) => (q.given_on || '').localeCompare(p.given_on || '') || q.id - p.id);
+    const list = S.ideas.map(i => [i, aff(trk(i.track_id)?.affiliate_id)]).filter(([i, x]) => x && (!Q.state || i.state === Q.state) && L.matches(Q.ideas, x.name, trk(i.track_id).product, kit(trk(i.track_id).product), i.script, i.summary, i.angle, i.campaign, i.original_idea)).sort(([p], [q]) => (q.given_on || '').localeCompare(p.given_on || '') || q.id - p.id);
     return `<div class="head"><h1>Ideas <span class="count">${list.length}</span></h1></div><div class="tools">${search(Q.ideas, 'Search ideas, scripts and angles')}<select id="fi" aria-label="Which ideas">${opt([['', 'All ideas'], ...Object.entries(STATE)], Q.state)}</select></div><section class="card">${list.map(([i, x]) => ideaItem(i, x)).join('') || '<p class="empty">No idea matches.</p>'}</section>`;
   },
   videos() {
-    const list = S.videos.filter(v => L.matches(Q.videos, aff(v.affiliate_id)?.name, v.products.join(' '), v.ad_name, v.description, v.results, v.where_posted)).sort((p, q) => (q.video_date || '').localeCompare(p.video_date || ''));
+    const list = S.videos.filter(v => L.matches(Q.videos, aff(v.affiliate_id)?.name, v.products.join(' '), v.products.map(kit).join(' '), v.ad_name, v.description, v.results, v.where_posted)).sort((p, q) => (q.video_date || '').localeCompare(p.video_date || ''));
     return `<div class="head"><h1>Videos <span class="count">${list.length}</span></h1></div><div class="tools">${search(Q.videos, 'Search name, ad or results')}</div><section class="card">${list.map(v => videoItem(v, aff(v.affiliate_id))).join('') || '<p class="empty">No video matches.</p>'}</section>`;
   },
   timeline() {
-    const t0 = today(), from = L.addDays(t0, -42), span = 63, x = d => `${Math.min(99, Math.max(1, (Date.parse(d) - Date.parse(from)) / 864e5 / span * 100)).toFixed(2)}%`;
-    const weeks = Array.from({ length: 9 }, (_, i) => L.addDays(from, i * 7)), now = x(t0), ago = d => { const n = Math.round((Date.parse(t0) - Date.parse(d)) / 864e5); return n <= 0 ? 'today' : n === 1 ? '1 day ago' : `${n} days ago`; };
-    const people = L.timelineRows(S.board).filter(p => L.matches(Q.timeline, p.name, ...p.rows.map(r => r.product)));
-    const chart = r => {
-      const vids = S.videos.filter(v => v.affiliate_id === r.affiliate_id && v.products.includes(r.product) && v.video_date >= from), late = r.active && r.days_left < 0, start = r.last_video || r.kit_date;
-      return `<svg class="tl" role="img" aria-label="${esc(r.name)} ${r.product}: last video ${fmtDate(r.last_video) || 'none yet'}, next due ${fmtDate(r.next_due) || 'no date'}">${weeks.map(d => `<line class="grid" x1="${x(d)}" x2="${x(d)}" y1="0" y2="100%"/>`).join('')}<line class="now" x1="${now}" x2="${now}" y1="0" y2="100%"/>
-      ${start && r.next_due ? `<line class="wait" x1="${x(start)}" x2="${x(r.next_due)}" y1="50%" y2="50%"/>` : ''}${late ? `<line class="over" x1="${x(r.next_due)}" x2="${now}" y1="50%" y2="50%"/>` : ''}
-      ${vids.map(v => `<circle class="${v.instagram_url || v.tiktok_url ? 'ig' : 'dr'}" cx="${x(v.video_date)}" cy="50%" r="6"><title>${fmtDate(v.video_date)}, ${esc(v.where_posted || 'video')}</title></circle>`).join('')}${r.next_due ? `<rect class="${late ? 'late' : r.status === 'Due soon' ? 'soon' : 'due'}" x="${x(r.next_due)}" y="50%" width="4" height="20" rx="2" transform="translate(-2 -10)"><title>Due ${fmtDate(r.next_due)}</title></rect>` : ''}</svg>`;
-    };
-    return `<div class="head"><div><h1>Timeline</h1><p class="soft">Last video and next due date for each person</p></div></div><div class="tools">${search(Q.timeline, 'Search name')}</div>
-    <section class="card"><div class="legend small soft"><span><i class="k ig"></i>Posted</span><span><i class="k dr"></i>Drive only</span><span><i class="k due"></i>Due date</span><span><i class="k late"></i>Late</span></div>
-    <div class="trow thead small soft"><span>Affiliate</span><span>Last video</span><span>Next due</span><svg class="tl axis" aria-hidden="true">${weeks.filter((_, i) => i % 2 === 0).map(d => `<text x="${x(d)}" y="15" text-anchor="${d === from ? 'start' : 'middle'}"${d === t0 ? ' class="t"' : ''}>${d === t0 ? 'Today' : fmtDate(d)}</text>`).join('')}</svg></div>
-    ${people.map(p => p.rows.map((r, i) => `<div class="trow${i ? ' more' : ''}"><div><a class="name" href="#/a/${r.affiliate_id}">${esc(r.name)}</a><div class="small soft">${r.product}</div></div><div><span class="lab">Last video</span>${r.last_video ? `${fmtDate(r.last_video)}<div class="small soft">${ago(r.last_video)}</div>` : '<span class="soft">None yet</span>'}</div><div><span class="lab">Next due</span>${r.active ? `${fmtDate(r.next_due) || 'No date'}<div class="small ${r.days_left < 0 ? 'late' : 'soft'}">${L.dueText(r)}</div>` : '<span class="soft">On hold</span>'}</div>${chart(r)}</div>`).join('')).join('') || '<p class="empty">Nobody matches this search.</p>'}</section>`;
+    const w = L.timeWindow(today()), groups = L.timelineGroups(S.board.filter(r => L.matches(Q.timeline, r.name, r.product, kit(r.product))), { product: Q.kit, sort: Q.order });
+    const line = (r, i) => `<div class="trow${i ? ' more' : ''}"><div><a class="name" href="#/a/${r.affiliate_id}">${esc(r.name)}</a><div class="small soft">${kit(r.product)}</div></div><div><span class="lab">Last video</span>${r.last_video ? `${fmtDate(r.last_video)}<div class="small soft">${ago(r.last_video)}</div>` : '<span class="soft">None yet</span>'}</div><div><span class="lab">Next due</span>${r.active ? `${fmtDate(r.next_due) || 'No date'}<div class="small ${r.days_left < 0 ? 'late' : 'soft'}">${L.dueText(r)}</div>` : '<span class="soft">On hold</span>'}</div>${chart(r, w)}</div>`;
+    return `<div class="head"><div><h1>Timeline</h1><p class="soft">Last video and next due date for each person</p></div></div>
+    <div class="tools">${search(Q.timeline, 'Search name')}<select id="tk" aria-label="Kit">${opt([['', 'Both kits'], ['Anti-Aging', 'Skin only'], ['Hair', 'Hair only']], Q.kit)}</select><select id="to" aria-label="Sort">${opt([['due', 'Due date first'], ['skin', 'Kit: Skin first'], ['hair', 'Kit: Hair first'], ['name', 'Name A to Z']], Q.order)}</select></div>
+    <section class="card">${LEGEND}<div class="trow thead small soft"><span>Affiliate</span><span>Last video</span><span>Next due</span>${axis(w)}</div>
+    ${groups.map(g => `${g.title ? `<h2 class="group">${g.title} <span class="count">${g.people.length}</span></h2>` : ''}${g.people.map(p => p.rows.map(line).join('')).join('')}`).join('') || '<p class="empty">Nobody matches this search.</p>'}</section>`;
   },
   settings() {
     const list = [...S.settings].sort((p, q) => (p.value || '').length - (q.value || '').length), old = S.affiliates.filter(x => x.archived);
@@ -228,8 +244,8 @@ const DO = {
     form(label, [['p_on', 'Date', 'date'], ['p_proof', k === 'in_ads' ? 'Ad name' : k === 'posted' ? 'Instagram or TikTok link' : 'Drive link', k === 'in_ads' ? 'text' : 'url']], { p_on: today() }, v => { if (film) links(v, 'p_proof'); return go(v); }, { note: film && i.state === 'open' ? 'This also adds the video and starts the count to the next one.' : '' });
   },
   editaff() { const x = aff(+arg); form('Edit profile', [...AFF, ['archived', 'Archived (hidden from the lists)', 'check']], x, v => patch('affiliates', x, cleanAff(v, x.id))); },
-  addtrack: d => form(`Add ${d.v} plan`, [['kit_order', 'Kit order'], ['kit_date', 'Kit sent on', 'date']], { kit_date: today() }, v => db.insert('tracks', { ...v, affiliate_id: +arg, product: d.v })),
-  edittrack: d => { const t = trk(+d.t); form(`${t.product} plan`, TRACK, t, v => { for (const k of ['kits', 'treatments_done']) { if (!/^\d{1,2}$/.test(v[k] || '0')) throw new Error('Please enter a whole number.'); v[k] = +(v[k] || 0); } return patch('tracks', t, v); }); },
+  addtrack: d => form(`Add ${kit(d.v)} plan`, [['kit_order', 'Kit order'], ['kit_date', 'Kit sent on', 'date']], { kit_date: today() }, v => db.insert('tracks', { ...v, affiliate_id: +arg, product: d.v })),
+  edittrack: d => { const t = trk(+d.t); form(`${kit(t.product)} plan`, TRACK, t, v => { for (const k of ['kits', 'treatments_done']) { if (!/^\d{1,2}$/.test(v[k] || '0')) throw new Error('Please enter a whole number.'); v[k] = +(v[k] || 0); } return patch('tracks', t, v); }); },
   newidea(d) {
     const old = S.ideas.some(i => i.track_id === +d.t && i.state === 'open');
     form('New idea', old ? [...IDEA, ['keep', 'Keep the current idea as a future idea', 'check']] : IDEA, {}, v => { links(v, 'reference_url'); if (!v.script && !v.reference_url) throw new Error('Add a script, a video link, or both.'); return db.setIdea({ p_track: +d.t, p_script: v.script, p_summary: v.summary, p_angle: v.angle, p_campaign: v.campaign, p_url: v.reference_url, p_keep: !!v.keep }); }, { note: old ? 'Without the tick, the current idea is replaced.' : '' });
@@ -272,7 +288,7 @@ document.addEventListener('click', e => {
 main.addEventListener('input', e => { if (e.target.id === 'q') { if (tab === 'affiliates') F.q = e.target.value; else Q[tab] = e.target.value; draw(); } });
 main.addEventListener('change', e => {
   const t = e.target;
-  if (t.id === 'fp') F.product = t.value; else if (t.id === 'fs') F.sort = t.value; else if (t.id === 'fi') Q.state = t.value;
+  if (t.id === 'fp') F.product = t.value; else if (t.id === 'fs') F.sort = t.value; else if (t.id === 'fi') Q.state = t.value; else if (t.id === 'tk') Q.kit = t.value; else if (t.id === 'to') Q.order = t.value;
   else if (t.id === 'pickall') for (const r of L.filterBoard(S.board, F)) picked[t.checked ? 'add' : 'delete'](r.track_id);
   else if (t.dataset.pick) picked[t.checked ? 'add' : 'delete'](+t.dataset.pick); else return;
   draw();

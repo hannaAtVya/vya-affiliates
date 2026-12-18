@@ -31,9 +31,23 @@ test('today groups leave out affiliates on hold', () => {
 });
 test('only changed fields are saved', () => { eq(L.changed({ a: 1, b: null, c: 'x', d: true }, { a: 1, b: null, c: null, d: false }), { c: null, d: false }); eq(L.changed({}, { a: null, b: 'n' }), { b: 'n' }); });
 test('history wording', () => { eq(L.describeChange({ table_name: 'ideas', action: 'update', old: { sent: false, updated_at: 1 }, new: { sent: true, updated_at: 2 } }), 'Idea changed: sent'); eq(L.describeChange({ table_name: 'videos', action: 'insert' }), 'Video added'); });
-test('timeline: earliest due first, one entry per person, on hold last', () => {
+test('timeline: by due date, name or kit, filtered by kit, on hold last', () => {
   const b = (affiliate_id, name, product, next_due, active = true) => ({ affiliate_id, name, product, next_due, active });
-  eq(L.timelineRows([b(1, 'A', 'Hair', '2026-12-20'), b(2, 'B', 'Hair', '2026-12-01', false), b(3, 'C', 'Hair', '2026-12-25'), b(3, 'C', 'Anti-Aging', '2026-12-05'), b(4, 'D', 'Hair', null)]).map(p => p.name + p.rows.map(r => r.product[0]).join('')), ['CAH', 'AH', 'DH', 'BH']);
+  const rows = [b(1, 'A', 'Hair', '2026-12-20'), b(2, 'B', 'Hair', '2026-12-01', false), b(3, 'C', 'Hair', '2026-12-25'), b(3, 'C', 'Anti-Aging', '2026-12-05'), b(4, 'D', 'Hair', null)];
+  const show = o => L.timelineGroups(rows, o).map(g => g.title + ':' + g.people.map(p => p.name + p.rows.map(r => r.product[0]).join('')).join(' ')).join(' | ');
+  eq(show({}), ':CAH AH DH BH'); eq(show({ sort: 'name' }), ':AH BH CAH DH'); eq(show({ sort: 'skin' }), 'Skin:CA | Hair:AH CH DH BH'); eq(show({ sort: 'hair' }), 'Hair:AH CH DH BH | Skin:CA');
+  eq(show({ product: 'Anti-Aging' }), ':CA'); eq(show({ product: 'Anti-Aging', sort: 'hair' }), 'Skin:CA'); eq(L.timelineGroups([], {}), []);
+});
+test('timeline: the window reaches back to the kit, at most half a year', () => {
+  const t = '2026-12-19', w = L.timeWindow(t); eq(w.from, '2026-11-07'); eq(w.ticks.length, 10); eq(w.ticks.includes(t), true); eq(Math.round(w.at(t)), 67); eq(w.at('2020-01-01'), 1); eq(w.at('2030-01-01'), 99);
+  eq(L.timeWindow(t, '2026-12-10').from, '2026-11-07'); const k = L.timeWindow(t, '2026-09-20'); eq(k.from <= '2026-09-20', true); eq(k.ticks.includes(t), true); eq(L.timeWindow(t, '2024-01-01').from, '2026-06-20');
+});
+test('ideas: every Arabic sentence stands on its own line and reads from the right', () => {
+  const k = s => L.ideaLines(s).map(l => [l.kind, l.rtl, l.text]);
+  eq(k('Open and say «هيدا وجّي» in the first 2 seconds. End with «مع كودي».'), [['line', false, 'Open and say'], ['say', true, '«هيدا وجّي»'], ['line', false, 'in the first 2 seconds. End with'], ['say', true, '«مع كودي»']]);
+  eq(k('*1. Start*\nSay:\n«session 2، 5 دقايق كل أسبوعين»\n\n\n"My code"'), [['head', false, '1. Start'], ['line', false, 'Say:'], ['say', true, '«session 2، 5 دقايق كل أسبوعين»'], ['gap', false, ''], ['say', false, '"My code"']]);
+  eq(L.ideaText('*1. Start*\nSay:\n«session 2، دقايق كل أسبوعين»'), '*1. Start*\nSay:\n\u200F«session 2، دقايق كل أسبوعين»');
+  eq(k('An English «Myth or fact?» stays in its line'), [['line', false, 'An English «Myth or fact?» stays in its line']]); eq(L.ideaLines(null), []); eq(L.ideaText('Plain idea'), 'Plain idea');
 });
 test('tiktok links', () => { eq(L.tiktokUrl('@a.b_c'), 'https://www.tiktok.com/@a.b_c'); eq(L.tiktokUrl('tiktok.com/@abc?x=1'), 'https://www.tiktok.com/@abc'); eq(L.tiktokUrl('https://www.tiktok.com/@abc'), 'https://www.tiktok.com/@abc'); eq(L.tiktokUrl('not a name'), ''); eq(L.tiktokUrl(null), ''); });
 test('kit wording', () => {
