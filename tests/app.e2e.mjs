@@ -53,5 +53,11 @@ test('ideas: Arabic on its own line from the right, the same in the WhatsApp mes
   const text = new URL((await p.evaluate(() => window.opened)).pop()).searchParams.get('text'); assert.ok(text.includes('*1. Start (first 2 seconds)*\nBare skin in daylight. Say:\n\u200F«session 2، 5 دقايق كل أسبوعين»\n\n*Keep in mind*'), text);
 });
 test('the new pages fit a phone', async () => { for (const w of [360, 768]) { await p.setViewportSize({ width: w, height: 800 }); for (const h of ['a/4', 'timeline']) { await go('#/' + h); if (h === 'timeline') await p.locator('#to').selectOption('skin'); await p.waitForTimeout(40); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${h} at ${w}`); } } await p.setViewportSize({ width: 1300, height: 900 }); });
-test('sign out shows the sign-in page', async () => { await go('#/settings'); await btn('Sign out').click(); await btn('Email me a sign-in link').waitFor(); assert.equal(await p.locator('#side').isVisible(), false); });
+test('sign out shows the sign-in page', async () => { await go('#/settings'); await btn('Sign out').click(); await btn('Email me a sign-in code').waitFor(); assert.equal(await p.locator('#side').isVisible(), false); });
+test('sign in with an emailed code: checks, wrong code, other email, right code', async () => {
+  await btn('Email me a sign-in code').click(); await has('Please enter your email.'); await p.locator('#email').fill('person@example.com'); await btn('Email me a sign-in code').click(); await has('We emailed a sign-in code to');
+  await btn('Sign in').click(); await has('Please type the code from the email.'); await p.locator('#otp').fill('111111'); await btn('Sign in').click(); await has('That code is wrong or too old.');
+  await btn('Use another email').click(); await btn('Email me a sign-in code').waitFor(); await p.locator('#email').fill('person@example.com'); await btn('Email me a sign-in code').click();
+  await p.locator('#otp').fill('123 456'); await btn('Sign in').click(); await p.locator('#side').waitFor({ state: 'visible', timeout: 4000 }); assert.equal(await p.locator('#login, #code').count(), 0); assert.equal(await p.evaluate(() => localStorage.getItem('vya-sign-in-email')), null);
+});
 test('no errors in the console', () => assert.deepEqual(errors, []));

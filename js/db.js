@@ -13,6 +13,7 @@ export function liveDb() {
     async user() { return (await c.auth.getSession()).data.session?.user ?? null; },
     onAuth(fn) { c.auth.onAuthStateChange((e) => setTimeout(() => fn(e), 0)); },
     async signIn(email) { ok(await c.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } })); },
+    async verify(email, token) { ok(await c.auth.verifyOtp({ email, token, type: 'email' })); },
     async signOut() { await c.auth.signOut(); },
     async load() {
       const [board, affiliates, tracks, ideas, videos, settings] = await Promise.all([all('board', 'track_id'), all('affiliates', 'id'), all('tracks', 'id'), all('ideas', 'id'), all('videos', 'id'), all('settings', 'key')]);
