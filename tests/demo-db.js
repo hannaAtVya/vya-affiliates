@@ -33,7 +33,7 @@ export async function demoDb() {
       tags: [!i.id ? 'Needs idea' : !i.sent ? 'Idea not sent' : 'Waiting for video', status !== 'On track' && status, i.confirm_note && 'Please confirm', total > 0 && (t.treatments_done >= total ? 'Kit finished' : est >= total && 'Kit likely finished'), (!a.instagram || !a.whatsapp || !a.code) && 'Missing info'].filter(Boolean) }];
   });
   return {
-    user: async () => signedIn ? { id: 'demo' } : null, onAuth: f => { hear = f; }, signIn: async () => {}, signOut: async () => { signedIn = false; hear('SIGNED_OUT'); },
+    user: async () => signedIn ? { id: 'demo' } : null, onAuth: f => { hear = f; }, signIn: async () => {}, verify: async (e, code) => { if (code !== '123456') throw new Error('Token has expired or is invalid'); signedIn = true; hear('SIGNED_IN'); }, signOut: async () => { signedIn = false; hear('SIGNED_OUT'); },
     load: async () => clone({ ...s, board: board() }), activity: async () => clone(log),
     insert: async (t, r) => clone(ins(t, r)), update: async (t, ids, p) => { for (const id of [].concat(ids)) upd(t, id, p); },
     remove: async (t, id) => { note(t, id, 'delete', clone(find(t, id)), null); s[t] = s[t].filter(x => x.id !== id); },
