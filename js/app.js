@@ -298,13 +298,33 @@ let seen = Date.now();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S && !dlg.open && Date.now() - seen > 60000) { seen = Date.now(); refresh().catch(() => {}); } });
 
 /* ---------- start ---------- */
-function login(msg = '') {
+const PENDING = 'vya-sign-in-email';
+const pending = () => { try { const p = JSON.parse(localStorage.getItem(PENDING)); return p && Date.now() - p.at < 36e5 ? p.email : ''; } catch { return ''; } };
+const signInError = m => /expired|invalid/i.test(m) ? 'That code is wrong or too old. Use the code in the newest email, or ask for a new one.'
+  : /rate limit|security purposes|only request/i.test(m) ? 'A code was sent a moment ago. Wait a minute, then try again.'
+  : /not authorized/i.test(m) ? 'Codes cannot be emailed to this address yet.' : m;
+function login(msg = '', email = pending()) {
   S = null; $('#side').hidden = true; if (dlg.open) dlg.close();
-  main.innerHTML = `<section class="card login"><h1>VYA Affiliates</h1><form id="login" novalidate><label>Email<input id="email" type="email" autocomplete="email"></label><button class="primary">Email me a sign-in link</button><p id="lmsg" role="status" class="soft">${esc(msg)}</p></form></section>`;
+  if (email) return codeStep(email, msg);
+  main.innerHTML = `<section class="card login"><h1>VYA Affiliates</h1><form id="login" novalidate><label>Email<input id="email" type="email" autocomplete="email" inputmode="email"></label><button class="primary">Email me a sign-in code</button><p id="lmsg" role="status" class="soft">${esc(msg)}</p></form></section>`;
   $('#login').onsubmit = async e => {
-    e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true;
-    try { await db.signIn($('#email').value.trim()); $('#lmsg').textContent = 'Check your email and open the link on this device.'; } catch (x) { $('#lmsg').textContent = x.message; b.disabled = false; }
+    e.preventDefault(); const b = e.target.querySelector('button'), to = $('#email').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) { $('#lmsg').textContent = 'Please enter your email.'; return; }
+    b.disabled = true;
+    try { await db.signIn(to); localStorage.setItem(PENDING, JSON.stringify({ email: to, at: Date.now() })); codeStep(to); } catch (x) { $('#lmsg').textContent = signInError(x.message); b.disabled = false; }
   };
+}
+function codeStep(email, msg = '') {
+  main.innerHTML = `<section class="card login"><h1>VYA Affiliates</h1><form id="code" novalidate><p>We emailed a sign-in code to <b>${esc(email)}</b>. Type it here.</p><label>Code<input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="10" pattern="[0-9]*"></label><button class="primary">Sign in</button><p id="lmsg" role="status" class="soft">${esc(msg)}</p><p class="small soft">The code works on any phone or computer. If the email only has a link, open it on this device.</p><p><button type="button" class="link" id="again">Send a new code</button> <button type="button" class="link" id="other">Use another email</button></p></form></section>`;
+  $('#otp').focus();
+  $('#code').onsubmit = async e => {
+    e.preventDefault(); const b = e.target.querySelector('.primary'), code = $('#otp').value.replace(/\D/g, '');
+    if (code.length < 6) { $('#lmsg').textContent = 'Please type the code from the email.'; return; }
+    b.disabled = true; $('#lmsg').textContent = 'Signing in…';
+    try { await db.verify(email, code); localStorage.removeItem(PENDING); } catch (x) { $('#lmsg').textContent = signInError(x.message); b.disabled = false; }
+  };
+  $('#again').onclick = async () => { try { await db.signIn(email); localStorage.setItem(PENDING, JSON.stringify({ email, at: Date.now() })); $('#lmsg').textContent = 'A new code is on its way. Use the newest email.'; } catch (x) { $('#lmsg').textContent = signInError(x.message); } };
+  $('#other').onclick = () => { localStorage.removeItem(PENDING); login('', ''); };
 }
 async function start() {
   if (!await db.user()) return login();
@@ -315,5 +335,5 @@ async function start() {
   route();
 }
 db = local && new URLSearchParams(location.search).has('demo') ? await (await import('../tests/demo-db.js')).demoDb() : liveDb();
-db.onAuth(e => { if (e === 'SIGNED_OUT') login(); else if (e === 'SIGNED_IN' && !S) start(); });
+db.onAuth(e => { if (e === 'SIGNED_OUT') login('', ''); else if (e === 'SIGNED_IN' && !S) { localStorage.removeItem(PENDING); start(); } });
 start();
