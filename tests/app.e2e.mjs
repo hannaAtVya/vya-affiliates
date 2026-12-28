@@ -53,6 +53,16 @@ test('ideas: Arabic on its own line from the right, the same in the WhatsApp mes
   const text = new URL((await p.evaluate(() => window.opened)).pop()).searchParams.get('text'); assert.ok(text.includes('*1. Start (first 2 seconds)*\nBare skin in daylight. Say:\n\u200F«session 2، 5 دقايق كل أسبوعين»\n\n*Keep in mind*'), text);
 });
 test('the new pages fit a phone', async () => { for (const w of [360, 768]) { await p.setViewportSize({ width: w, height: 800 }); for (const h of ['a/4', 'timeline']) { await go('#/' + h); if (h === 'timeline') await p.locator('#to').selectOption('skin'); await p.waitForTimeout(40); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${h} at ${w}`); } } await p.setViewportSize({ width: 1300, height: 900 }); });
+test('Syria is a separate place: own people, counts, message and settings', async () => {
+  const names = () => p.locator('tbody .name').allTextContents(), pick = n => p.locator('#market button', { hasText: n }).click();
+  await go('#/affiliates'); assert.ok(!(await names()).includes('Salma Syria')); await p.locator('#pickall').check(); await pick('Syria'); await has('Syria affiliates'); assert.deepEqual(await names(), ['Salma Syria']); assert.equal(await p.locator('.bulk').count(), 0); assert.equal(await p.locator('tbody').getByText('Missing info').count(), 0);
+  for (const h of ['ideas', 'timeline', 'today']) { await go('#/' + h); await p.locator('#main .name', { hasText: 'Salma Syria' }).first().waitFor(); assert.equal(await p.locator('#main .name', { hasText: 'Maya Example' }).count(), 0); }
+  await card('Send the idea').getByRole('button', { name: 'WhatsApp' }).click(); assert.match((await p.evaluate(() => window.opened)).pop(), /^https:\/\/wa\.me\/963900000107\?text=Marhaba%20Salma/);
+  await go('#/settings'); await card('Syria message').waitFor(); assert.equal(await card('Message template').count(), 0);
+  await btn('Add affiliate').click(); await p.locator('#f-name').fill('Lina Damascus'); await p.locator('#f-whatsapp').fill('0991 234 567'); assert.equal(await p.locator('#f-market').inputValue(), 'syria'); await btn('Save').click(); await closed(); await p.getByRole('heading', { level: 1, name: 'Lina Damascus' }).waitFor(); await has('+963991234567'); await has('Not used in Syria');
+  await go('#/a/1'); await p.getByRole('heading', { level: 1, name: 'Maya Example' }).waitFor(); assert.equal(await p.locator('.where').count(), 0); await go('#/settings'); assert.equal(await card('Syria message').count(), 0);
+  for (const w of [360, 390]) { await p.setViewportSize({ width: w, height: 800 }); await pick('Syria'); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await pick('Lebanon'); } await p.setViewportSize({ width: 1300, height: 900 });
+});
 test('sign out shows the sign-in page', async () => { await go('#/settings'); await btn('Sign out').click(); await btn('Email me a sign-in code').waitFor(); assert.equal(await p.locator('#side').isVisible(), false); });
 test('sign in with an emailed code: checks, wrong code, other email, right code', async () => {
   await btn('Email me a sign-in code').click(); await has('Please enter your email.'); await p.locator('#email').fill('person@example.com'); await btn('Email me a sign-in code').click(); await has('We emailed a sign-in code to');
