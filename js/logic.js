@@ -42,10 +42,10 @@ export function tiktokUrl(v) {
   const h = s.replace(/^(www\.)?tiktok\.com\//i, '').replace(/^@/, '').replace(/[/?].*$/, '');
   return /^[\w.]+$/.test(h) ? `https://www.tiktok.com/@${h}` : '';
 }
-export const normalizePhone = v => {
+export const normalizePhone = (v, cc = '961') => {
   let s = String(v ?? '').trim(); if (!s) return null;
   s = s.replace(/[^\d+]/g, '').replace(/^00/, '+');
-  if (!s.startsWith('+')) s = s.startsWith('961') && s.length > 9 ? '+' + s : '+961' + s.replace(/^0/, '');
+  if (!s.startsWith('+')) s = s.startsWith(cc) && s.length > 9 ? '+' + s : `+${cc}` + s.replace(/^0/, '');
   return /^\+\d{7,15}$/.test(s) ? s : undefined; // undefined = not a valid number
 };
 

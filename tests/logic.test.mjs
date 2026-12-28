@@ -54,3 +54,5 @@ test('kit wording', () => {
   const k = (kits, treatments_done, treatments_est) => L.kitText({ kits, treatments_done, treatments_est, treatments_total: kits * 3 });
   eq([k(0, 0, 0), k(1, 0, 0), k(1, 2, 2), k(1, 2, 3), k(2, 1, 2), k(1, 3, 3), k(1, 4, 4)], ['No kit on record', '1 kit, 3 treatments, none seen yet', '1 kit, 2 of 3 treatments seen, 1 left', '1 kit, 2 of 3 treatments seen, about 0 left', '2 kits, 1 of 6 treatments seen, about 4 left', '1 kit, 3 of 3 treatments seen, 0 left', '1 kit, 4 of 3 treatments seen, 0 left']);
 });
+
+test('Syrian phone numbers', () => { eq(L.normalizePhone('0991 234 567', '963'), '+963991234567'); eq(L.normalizePhone('963991234567', '963'), '+963991234567'); eq(L.normalizePhone('+961 70 123 456', '963'), '+96170123456'); eq(L.normalizePhone('70 123 456'), '+96170123456'); });
