@@ -12,14 +12,20 @@ function sample() {
     s.tracks.push({ id, affiliate_id: id, product, kit_order: `#${1000 + k}`, kit_date: D(kit), contacted: true, contacted_on: D(kit), active: k !== 5, due_override: null, snooze_until: null, last_reminded_on: null, notes: 'Sample note', kits: k === 3 ? 2 : 1, treatments_done: [3, 2, 0, 2, 1, 0][k], treatments_on: [D(-5), D(-15), null, D(-2), D(-1), null][k] });
     if (k !== 4) s.ideas.push({ id, track_id: id, state: 'open', script: `Open on your result, then your 5-minute routine. «جرّبوها مع الكود» (${name})`, summary: null, angle: 'routine', given_on: D(-3), sent: !!sent, sent_on: sent ? D(-2) : null, sent_by: sent ? 'claude' : null, confirm_note: k === 1 ? 'A new file in the Drive folder could be this video.' : null, confirm_step: k === 1 ? 'uploaded' : null, confirm_proof: k === 1 ? 'https://drive.google.com/file/d/example/view' : null, confirm_on: k === 1 ? D(-1) : null });
     if (last) { s.ideas.push({ id: 100 + id, track_id: id, state: 'done', summary: 'First use reel', given_on: D(last - 10), posted: true, posted_on: D(last), posted_by: 'sheet', posted_proof: 'https://www.instagram.com/p/example/' }); s.videos.push({ id, affiliate_id: id, products: [product], idea_id: 100 + id, video_date: D(last), where_posted: 'Instagram', instagram_url: 'https://www.instagram.com/p/example/', results: '<b>not bold</b> Good hook', counts_for_cycle: true }); }
-  }); return s;
+  });
+  // One made-up person in Syria: no code, own message, kept apart from Lebanon
+  s.affiliates.push({ id: 7, name: 'Salma Syria', instagram: '@example', whatsapp: '+963900000107', code: null, kind: 'ambassador', kind_note: null, drive_folder: null, partnership_ok: null, notes: null, archived: false, market: 'syria' });
+  s.tracks.push({ id: 7, affiliate_id: 7, product: 'Anti-Aging', kit_order: 'SY-1', kit_date: D(-3), contacted: true, contacted_on: D(-4), active: true, due_override: null, snooze_until: null, last_reminded_on: null, notes: null, kits: 1, treatments_done: 0, treatments_on: null });
+  s.ideas.push({ id: 7, track_id: 7, state: 'open', script: 'Syria idea', summary: null, angle: 'routine', given_on: D(-1), sent: false });
+  s.settings.push({ key: 'message_template_syria', label: 'Syria message', value: 'Marhaba {name}\n\n{idea}\n\nPlease post by {due}.', notes: null });
+  return s;
 }
 export async function demoDb() {
   let s = sample(), next = 1000, log = [], signedIn = true, hear = () => {};
   if (new URLSearchParams(location.search).get('demo') === 'local') s = await (await fetch('local/data.json')).json(); // private preview, never in the repo
   const num = k => +s.settings.find(x => x.key === k).value, key = t => t === 'settings' ? 'key' : 'id', find = (t, id) => s[t].find(x => x[key(t)] === id);
   const note = (table_name, row_id, action, old, now) => log.unshift({ id: ++next, at: new Date().toISOString(), actor: 'you', table_name, row_id: String(row_id), action, old, new: now, undone: false });
-  const ins = (t, r) => { const n = { id: ++next, ...(t === 'tracks' ? { active: true, kits: 1, treatments_done: 0, treatments_on: null } : t === 'affiliates' ? { archived: false } : {}), ...r }; s[t].push(n); note(t, n.id, 'insert', null, clone(n)); return n; };
+  const ins = (t, r) => { const n = { id: ++next, ...(t === 'tracks' ? { active: true, kits: 1, treatments_done: 0, treatments_on: null } : t === 'affiliates' ? { archived: false, market: 'lebanon' } : {}), ...r }; s[t].push(n); note(t, n.id, 'insert', null, clone(n)); return n; };
   const upd = (t, id, p) => { const r = find(t, id), o = clone(r); Object.assign(r, p); note(t, id, 'update', o, clone(r)); };
   const board = () => s.tracks.flatMap(t => {
     const a = s.affiliates.find(x => x.id === t.affiliate_id); if (a.archived) return [];
@@ -30,7 +36,7 @@ export async function demoDb() {
     const total = t.kits * num('treatments_per_kit'), est = t.treatments_done && t.treatments_on ? Math.max(t.treatments_done, Math.min(total, t.treatments_done + Math.max(0, Math.floor((Date.parse(day) - Date.parse(t.treatments_on)) / 864e5 / num('treatment_every_days'))))) : t.treatments_done;
     return [{ treatments_total: total, treatments_est: est, ...a, ...t, track_id: t.id, affiliate_id: a.id, last_video: last, next_due: nd, days_left: left, status, today: day, idea_id: i.id ?? null, script: i.script, summary: i.summary, reference_url: i.reference_url, angle: i.angle, sent: !!i.sent, uploaded: !!i.uploaded, posted: !!i.posted, confirm_note: i.confirm_note ?? null,
       remind_today: !!(t.active && i.sent && !i.uploaded && !i.posted && stage && (!t.last_reminded_on || t.last_reminded_on < stage) && (!t.snooze_until || t.snooze_until <= day)),
-      tags: [!i.id ? 'Needs idea' : !i.sent ? 'Idea not sent' : 'Waiting for video', status !== 'On track' && status, i.confirm_note && 'Please confirm', total > 0 && (t.treatments_done >= total ? 'Kit finished' : est >= total && 'Kit likely finished'), (!a.instagram || !a.whatsapp || !a.code) && 'Missing info'].filter(Boolean) }];
+      tags: [!i.id ? 'Needs idea' : !i.sent ? 'Idea not sent' : 'Waiting for video', status !== 'On track' && status, i.confirm_note && 'Please confirm', total > 0 && (t.treatments_done >= total ? 'Kit finished' : est >= total && 'Kit likely finished'), (!a.instagram || !a.whatsapp || (!a.code && a.market !== 'syria')) && 'Missing info'].filter(Boolean) }];
   });
   return {
     user: async () => signedIn ? { id: 'demo' } : null, onAuth: f => { hear = f; }, signIn: async () => {}, verify: async (e, code) => { if (code !== '123456') throw new Error('Token has expired or is invalid'); signedIn = true; hear('SIGNED_IN'); }, signOut: async () => { signedIn = false; hear('SIGNED_OUT'); },
