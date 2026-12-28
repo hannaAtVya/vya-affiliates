@@ -4,7 +4,7 @@ import { liveDb } from './db.js';
 const { esc, fmtDate } = L;
 const $ = s => document.querySelector(s), main = $('#main'), dlg = $('#dlg');
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
-let db, S = null, tab = 'today', arg = '', log = null;
+let db, ALL = null, S = null, market = 'lebanon', tab = 'today', arg = '', log = null;
 const picked = new Set();
 const F = { q: '', tags: [], product: '', sort: 'due' }, Q = { ideas: '', videos: '', timeline: '', state: '', kit: '', order: 'due' };
 
@@ -23,6 +23,19 @@ const aff = id => S.affiliates.find(x => x.id === id), trk = id => S.tracks.find
 const tag = t => `<span class="tag ${COLOR[t] || ''}">${esc(t)}</span>`;
 const a = (url, text, cls = '') => { const u = L.safeUrl(url); return u ? `<a${cls ? ` class="${cls}"` : ''} href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : ''; };
 const opt = (list, cur) => list.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
+const MARKETS = [['lebanon', 'Lebanon'], ['syria', 'Syria']], inMarket = x => (x.market || 'lebanon') === market;
+/** ALL is everything; S is only the chosen country, so no page, count or bulk edit can ever mix the two */
+function view() {
+  const affiliates = ALL.affiliates.filter(inMarket), ids = new Set(affiliates.map(x => x.id)), mine = r => ids.has(r.affiliate_id), tracks = ALL.tracks.filter(mine), ts = new Set(tracks.map(t => t.id));
+  S = { ...ALL, affiliates, tracks, board: ALL.board.filter(mine), videos: ALL.videos.filter(mine), ideas: ALL.ideas.filter(i => ts.has(i.track_id)) };
+}
+function goMarket(m) {
+  if (m === market) return;
+  market = m; picked.clear(); Object.assign(F, { q: '', tags: [], product: '' }); Object.assign(Q, { ideas: '', videos: '', timeline: '', state: '', kit: '' }); view();
+}
+/** A profile always opens in its own country */
+const follow = () => { const x = tab === 'a' && ALL.affiliates.find(x => x.id === +arg); if (x) goMarket(x.market || 'lebanon'); };
+const tpl = k => set(market === 'syria' && set(k + '_syria') ? k + '_syria' : k);
 const today = () => S?.board[0]?.today || L.beirutToday();
 const PRODUCTS = [['Anti-Aging', 'Skin'], ['Hair', 'Hair']], kit = L.kitName;
 const ideaHtml = text => `<div class="idea">${L.ideaLines(text).map(l => l.kind === 'gap' ? '' : l.kind === 'head' ? `<h4 dir="auto">${esc(l.text)}</h4>` : `<p${l.kind === 'say' ? ' class="say"' : ''} dir="${l.rtl ? 'rtl' : 'ltr'}"${l.rtl ? ' lang="ar"' : ''}>${esc(l.text)}</p>`).join('')}</div>`;
@@ -33,7 +46,7 @@ function toast(text, label, fn) {
   if (label) { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { t.textContent = ''; fn(); }; t.append(b); }
   clearTimeout(timer); timer = setTimeout(() => { t.textContent = ''; }, label ? 15000 : 4500);
 }
-async function refresh() { S = await db.load(); log = null; draw(); }
+async function refresh() { ALL = await db.load(); view(); follow(); log = null; draw(); }
 async function act(fn, done) {
   try { await fn(); await refresh(); toast(done); } catch (e) { toast(e.message || 'That did not work. Please try again.'); }
 }
@@ -153,7 +166,7 @@ const pages = {
     const past = S.ideas.filter(i => i.state !== 'open' && ts.some(t => t.id === i.track_id)).sort((p, q) => (q.given_on || '').localeCompare(p.given_on || '') || q.id - p.id);
     const free = PRODUCTS.map(p => p[0]).filter(p => !ts.some(t => t.product === p)), val = v => v ? esc(v) : '<span class="soft">Not filled in</span>';
     return `<p class="small"><a href="#/affiliates">All affiliates</a></p><div class="head"><h1>${esc(x.name)}</h1><div class="row">${a(L.instagramUrl(x.instagram), 'Instagram', 'btn')}${a(L.tiktokUrl(x.tiktok), 'TikTok', 'btn')}${a(L.whatsappUrl(x.whatsapp), 'WhatsApp', 'btn')}${a(x.drive_folder, 'Drive folder', 'btn')}<button data-do="editaff">Edit profile</button></div></div>
-    <section class="card two"><dl><dt>WhatsApp</dt><dd>${val(x.whatsapp)}</dd><dt>Instagram</dt><dd>${val(x.instagram)}</dd><dt>TikTok</dt><dd>${val(x.tiktok)}</dd><dt>Code</dt><dd>${val(x.code)}</dd></dl><dl><dt>Type</dt><dd>${x.kind === 'customer' ? 'Customer affiliate' : 'Ambassador'}</dd><dt>Partnership ads</dt><dd>${x.partnership_ok == null ? val() : x.partnership_ok ? 'Allowed' : 'Not allowed'}</dd><dt>Notes</dt><dd class="text" dir="auto">${esc(x.notes || 'None')}</dd></dl>${x.kind_note ? `<p class="small soft">${esc(x.kind_note)}</p>` : ''}</section>
+    <section class="card two"><dl><dt>WhatsApp</dt><dd>${val(x.whatsapp)}</dd><dt>Instagram</dt><dd>${val(x.instagram)}</dd><dt>TikTok</dt><dd>${val(x.tiktok)}</dd><dt>Code</dt><dd>${x.code || market === 'lebanon' ? val(x.code) : '<span class="soft">Not used in Syria</span>'}</dd></dl><dl><dt>Type</dt><dd>${x.kind === 'customer' ? 'Customer affiliate' : 'Ambassador'}</dd><dt>Partnership ads</dt><dd>${x.partnership_ok == null ? val() : x.partnership_ok ? 'Allowed' : 'Not allowed'}</dd><dt>Notes</dt><dd class="text" dir="auto">${esc(x.notes || 'None')}</dd></dl>${x.kind_note ? `<p class="small soft">${esc(x.kind_note)}</p>` : ''}</section>
     ${twoTimelines(x.id)}${ts.map(trackCard).join('')}${free.length ? `<p class="row">${free.map(p => `<button data-do="addtrack" data-v="${p}">Add ${kit(p)} plan</button>`).join('')}</p><br>` : ''}
     <section class="card"><div class="row between"><h2>Videos <span class="count">${vids.length}</span></h2><button data-do="addvideo">Add video</button></div>${vids.map(v => videoItem(v)).join('') || '<p class="soft">No video yet.</p>'}</section>
     <section class="card"><h2>Earlier ideas <span class="count">${past.length}</span></h2>${past.map(i => ideaItem(i)).join('') || '<p class="soft">None yet.</p>'}</section>
@@ -176,7 +189,7 @@ const pages = {
     ${groups.map(g => `${g.title ? `<h2 class="group">${g.title} <span class="count">${g.people.length}</span></h2>` : ''}${g.people.map(p => p.rows.map(line).join('')).join('')}`).join('') || '<p class="empty">Nobody matches this search.</p>'}</section>`;
   },
   settings() {
-    const list = [...S.settings].sort((p, q) => (p.value || '').length - (q.value || '').length), old = S.affiliates.filter(x => x.archived);
+    const list = S.settings.filter(s => market === 'syria' ? !(s.key.endsWith('template') && set(s.key + '_syria')) : !s.key.endsWith('_syria')).sort((p, q) => (p.value || '').length - (q.value || '').length), old = S.affiliates.filter(x => x.archived);
     return `<div class="head"><h1>Settings</h1><button data-do="signout">Sign out</button></div>${list.map(s => `<section class="card"><div class="row between"><h2>${esc(s.label)}</h2><button data-do="editset" data-v="${esc(s.key)}">Edit</button></div><p class="text" dir="auto">${esc(s.value)}</p>${s.notes ? `<p class="soft small">${esc(s.notes)}</p>` : ''}</section>`).join('')}<section class="card"><h2>Archived affiliates</h2>${old.map(x => `<p><a href="#/a/${x.id}">${esc(x.name)}</a></p>`).join('') || '<p class="soft">None.</p>'}</section>`;
   },
 };
@@ -190,17 +203,18 @@ async function drawLog() {
 function draw() {
   const at = document.activeElement?.id, pos = at === 'q' ? $('#q').selectionStart : 0;
   $('#side').hidden = false;
+  $('#market').innerHTML = MARKETS.map(([k, t]) => `<button data-do="market" data-v="${k}" aria-pressed="${k === market}">${t} <span>${ALL.affiliates.filter(x => !x.archived && (x.market || 'lebanon') === k).length}</span></button>`).join('');
   $('#nav').innerHTML = NAV.map(([k, t]) => `<a href="#/${k}"${k === tab || (k === 'affiliates' && tab === 'a') ? ' aria-current="page"' : ''}>${icon(k)}${t}</a>`).join('');
-  main.innerHTML = pages[tab](); if (tab === 'a') drawLog();
+  main.innerHTML = (market === 'syria' ? '<p class="where">Syria affiliates</p>' : '') + pages[tab](); if (tab === 'a') drawLog();
   const el = at && document.getElementById(at); if (el && main.contains(el)) { el.focus(); if (at === 'q') el.setSelectionRange(pos, pos); }
 }
 function route() {
   const [, t, x] = location.hash.split('/'), before = tab + arg;
-  tab = pages[t] ? t : 'today'; arg = x || ''; draw(); if (before !== tab + arg) scrollTo(0, 0);
+  tab = pages[t] ? t : 'today'; arg = x || ''; follow(); draw(); if (before !== tab + arg) scrollTo(0, 0);
 }
 
 /* ---------- edits ---------- */
-const AFF = [['name', 'Full name'], ['whatsapp', 'WhatsApp number', 'tel'], ['instagram', 'Instagram link or username'], ['tiktok', 'TikTok link or username'], ['code', 'Affiliate code'], ['drive_folder', 'Drive folder link', 'url'], ['kind', 'Type', 'select', [['ambassador', 'Ambassador'], ['customer', 'Customer affiliate']]], ['partnership_ok', 'Partnership ads', 'select', [['', 'Not asked yet'], ['true', 'Allowed'], ['false', 'Not allowed']]], ['notes', 'Notes', 'area']];
+const AFF = [['name', 'Full name'], ['whatsapp', 'WhatsApp number', 'tel'], ['instagram', 'Instagram link or username'], ['tiktok', 'TikTok link or username'], ['code', 'Affiliate code'], ['drive_folder', 'Drive folder link', 'url'], ['kind', 'Type', 'select', [['ambassador', 'Ambassador'], ['customer', 'Customer affiliate']]], ['partnership_ok', 'Partnership ads', 'select', [['', 'Not asked yet'], ['true', 'Allowed'], ['false', 'Not allowed']]], ['market', 'Country', 'select', MARKETS], ['notes', 'Notes', 'area']];
 const IDEA = [['script', 'Script or idea for the affiliate', 'area'], ['reference_url', 'Example video link', 'url'], ['angle', 'Angle'], ['campaign', 'Campaign'], ['summary', 'Short internal summary', 'area']];
 const VIDEO = [['video_date', 'Video date', 'date'], ['products', 'Product', 'select', [...PRODUCTS, ['Anti-Aging + Hair', 'Both']]], ['instagram_url', 'Instagram link', 'url'], ['tiktok_url', 'TikTok link', 'url'], ['drive_url', 'Drive link', 'url'], ['ad_name', 'Ad name'], ['rating', 'Quality', 'select', [['', 'Not rated'], ...[1, 2, 3, 4, 5].map(n => [String(n), `${n} of 5`])]], ['description', 'What they filmed', 'area'], ['results', 'Results', 'area'], ['counts_for_cycle', 'Counts for the next due date', 'check']];
 const TRACK = [['active', 'Active (untick to put on hold)', 'check'], ['due_override', 'Fixed due date (empty for automatic)', 'date'], ['snooze_until', 'No reminders before', 'date'], ['kit_order', 'Kit order'], ['kit_date', 'Kit sent on', 'date'], ['kits', 'Kits received (from Shopify)', 'number'], ['treatments_done', 'Treatments seen so far', 'number'], ['treatments_on', 'Last treatment seen on', 'date'], ['contacted', 'Contacted', 'check'], ['contacted_on', 'Contacted on', 'date'], ['notes', 'Notes', 'area']];
@@ -208,8 +222,8 @@ const links = (v, ...keys) => { for (const k of keys) if (v[k] && !L.safeUrl(v[k
 const patch = (table, before, after) => { const c = L.changed(before, after); return Object.keys(c).length ? db.update(table, table === 'settings' ? before.key : before.id, c) : null; };
 function cleanAff(v, id) {
   if (!v.name) throw new Error('Please enter a name.');
-  if (S.affiliates.some(x => x.id !== id && x.name.toLowerCase() === v.name.toLowerCase())) throw new Error('An affiliate with this name already exists.');
-  const whatsapp = L.normalizePhone(v.whatsapp); if (whatsapp === undefined) throw new Error('This WhatsApp number is not complete.');
+  if (ALL.affiliates.some(x => x.id !== id && x.name.toLowerCase() === v.name.toLowerCase())) throw new Error('An affiliate with this name already exists.');
+  const whatsapp = L.normalizePhone(v.whatsapp, v.market === 'syria' ? '963' : '961'); if (whatsapp === undefined) throw new Error('This WhatsApp number is not complete.');
   links(v, 'drive_folder'); return { ...v, whatsapp, partnership_ok: v.partnership_ok == null ? null : v.partnership_ok === 'true' };
 }
 function cleanVideo(v) {
@@ -220,18 +234,19 @@ const whatsapp = (r, text, title) => r.whatsapp ? window.open(L.whatsappUrl(r.wh
 
 const DO = {
   close: () => dlg.close(),
+  market: d => { goMarket(d.v); if (tab === 'a') location.hash = '#/affiliates'; else draw(); },
   only: d => { Object.assign(F, { q: '', product: '', tags: [d.v] }); location.hash = '#/affiliates'; },
   tag: d => { F.tags = F.tags.includes(d.v) ? F.tags.filter(t => t !== d.v) : [...F.tags, d.v]; draw(); },
   clear: () => { Object.assign(F, { q: '', tags: [], product: '' }); draw(); },
   unpick: () => { picked.clear(); draw(); },
   signout: () => db.signOut(),
-  copy: d => copy(L.fillTemplate(set('message_template'), row(+d.t))),
+  copy: d => copy(L.fillTemplate(tpl('message_template'), row(+d.t))),
   wa(d) {
-    const r = row(+d.t); whatsapp(r, L.fillTemplate(set('message_template'), r));
+    const r = row(+d.t); whatsapp(r, L.fillTemplate(tpl('message_template'), r));
     if (!r.sent) toast(`Did you send it to ${r.name}?`, 'Mark sent', () => act(() => db.markStep({ p_idea: r.idea_id, p_step: 'sent' }), 'Marked as sent'));
   },
   remind(d) {
-    const r = row(+d.t); whatsapp(r, L.fillTemplate(set('reminder_template'), r), 'Reminder message');
+    const r = row(+d.t); whatsapp(r, L.fillTemplate(tpl('reminder_template'), r), 'Reminder message');
     toast(`Did you remind ${r.name}?`, 'Yes', () => act(() => db.update('tracks', r.track_id, { last_reminded_on: today() }), 'Reminder noted'));
   },
   snooze: d => form('Remind later', [['snooze_until', 'No reminders before', 'date']], { snooze_until: L.addDays(today(), 3) }, v => db.update('tracks', +d.t, v)),
@@ -262,7 +277,7 @@ const DO = {
   },
   editset(d) {
     const s = S.settings.find(s => s.key === d.v), num = /_(days|per_kit)$/.test(s.key);
-    form(s.label, [['value', 'Value', num ? 'number' : 'area']], s, v => { if (num && !/^\d{1,3}$/.test(v.value || '')) throw new Error('Please enter a whole number.'); return patch('settings', s, v); }, { note: s.key.endsWith('template') ? 'Filled in automatically: {name} {product} {idea} {code} {due} {folder}' : '' });
+    form(s.label, [['value', 'Value', num ? 'number' : 'area']], s, v => { if (num && !/^\d{1,3}$/.test(v.value || '')) throw new Error('Please enter a whole number.'); return patch('settings', s, v); }, { note: /template(_syria)?$/.test(s.key) ? 'Filled in automatically: {name} {product} {idea} {code} {due} {folder}' : '' });
   },
   undo: d => act(() => db.undo(+d.i), 'Undone'),
   bulk(d) {
@@ -276,7 +291,7 @@ const DO = {
     act(() => end(() => db.update('tracks', ids, { active: d.v === 'active' })), d.v === 'active' ? 'Made active' : 'Put on hold');
   },
 };
-$('#add').onclick = () => form('Add affiliate', [...AFF, ['product', 'Kit', 'select', [...PRODUCTS, ['both', 'Both']]], ['kit_order', 'Kit order'], ['kit_date', 'Kit sent on', 'date']], { kind: 'ambassador', kit_date: today() }, async v => {
+$('#add').onclick = () => form('Add affiliate', [...AFF, ['product', 'Kit', 'select', [...PRODUCTS, ['both', 'Both']]], ['kit_order', 'Kit order'], ['kit_date', 'Kit sent on', 'date']], { kind: 'ambassador', market, kit_date: today() }, async v => {
   const { product, kit_order, kit_date, ...x } = cleanAff(v), n = await db.insert('affiliates', x);
   for (const p of product === 'both' ? ['Anti-Aging', 'Hair'] : [product]) await db.insert('tracks', { affiliate_id: n.id, product: p, kit_order, kit_date });
   location.hash = `#/a/${n.id}`;
@@ -328,7 +343,7 @@ function codeStep(email, msg = '') {
 }
 async function start() {
   if (!await db.user()) return login();
-  try { S = await db.load(); } catch (e) {
+  try { ALL = await db.load(); view(); } catch (e) {
     main.innerHTML = `<div class="card empty"><p>The data could not be loaded: ${esc(e.message)}</p><br><button id="retry">Try again</button></div>`; $('#retry').onclick = start; return;
   }
   if (!S.settings.length) { await db.signOut(); return login('This email does not have access.'); }
